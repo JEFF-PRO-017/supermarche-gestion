@@ -7,17 +7,17 @@ import {
 @Injectable({ providedIn: 'root' })
 export class CacheService {
 
-  private _articles   = signal<Article[]>([]);
-  private _users      = signal<AppUser[]>([]);
-  private _tickets    = signal<Ticket[]>([]);
-  private _lignes     = signal<LigneVente[]>([]);
+  private _articles = signal<Article[]>([]);
+  private _users = signal<AppUser[]>([]);
+  private _tickets = signal<Ticket[]>([]);
+  private _lignes = signal<LigneVente[]>([]);
   private _mouvements = signal<MouvementStock[]>([]);
-  private _conds      = signal<Conditionnement[]>([]);
-  private _fourn      = signal<Fournisseur[]>([]);
+  private _conds = signal<Conditionnement[]>([]);
+  private _fourn = signal<Fournisseur[]>([]);
 
   readonly alertes = computed<AlerteStock[]>(() =>
     this._articles()
-      .filter(a => a.stock_actuel <= Math.floor(a.seuil_alerte * 1.5))
+      .filter(a => a.stock_actuel <= a.seuil_alerte * 1.5)
       .map(a => ({
         code_article: a.code_article, nom: a.nom,
         stock_actuel: a.stock_actuel, seuil_alerte: a.seuil_alerte,
@@ -41,34 +41,34 @@ export class CacheService {
   });
 
   // ── Getters ──
-  getArticles()   { return this._articles(); }
-  getUsers()      { return this._users(); }
-  getTickets()    { return this._ticketsAvecLignes(); }
-  getLignes()     { return this._lignes(); }
+  getArticles() { return this._articles(); }
+  getUsers() { return this._users(); }
+  getTickets() { return this._ticketsAvecLignes(); }
+  getLignes() { return this._lignes(); }
   getMouvements() { return this._mouvementsAvecArticle(); }
   getConditionnements() { return this._conds(); }
   getConditionnementsArticle(code: string) { return this._conds().filter(c => c.code_article === code); }
   getFournisseurs() { return this._fourn(); }
 
   // ── Setters ──
-  setArticles(d: Article[])          { this._articles.set(d); }
-  setUsers(d: AppUser[])             { this._users.set(d); }
-  setTickets(d: Ticket[])            { this._tickets.set(d); }
-  setLignes(d: LigneVente[])         { this._lignes.set(d); }
+  setArticles(d: Article[]) { this._articles.set(d); }
+  setUsers(d: AppUser[]) { this._users.set(d); }
+  setTickets(d: Ticket[]) { this._tickets.set(d); }
+  setLignes(d: LigneVente[]) { this._lignes.set(d); }
   setMouvements(d: MouvementStock[]) { this._mouvements.set(d); }
   setConditionnements(d: Conditionnement[]) { this._conds.set(d); }
-  setFournisseurs(d: Fournisseur[])  { this._fourn.set(d); }
+  setFournisseurs(d: Fournisseur[]) { this._fourn.set(d); }
 
   // ── Upsert / ajout ──
-  upsertArticle(a: Article)    { this._articles.update(l => upsert(l, a, 'code_article')); }
-  removeArticle(code: string)  { this._articles.update(l => l.filter(x => x.code_article !== code)); }
-  upsertUser(u: AppUser)       { this._users.update(l => upsert(l, u, 'id')); }
-  removeUser(id: string)       { this._users.update(l => l.filter(x => x.id !== id)); }
+  upsertArticle(a: Article) { this._articles.update(l => upsert(l, a, 'code_article')); }
+  removeArticle(code: string) { this._articles.update(l => l.filter(x => x.code_article !== code)); }
+  upsertUser(u: AppUser) { this._users.update(l => upsert(l, u, 'id')); }
+  removeUser(id: string) { this._users.update(l => l.filter(x => x.id !== id)); }
   upsertConditionnement(c: Conditionnement) { this._conds.update(l => upsert(l, c, 'id')); }
-  upsertFournisseur(f: Fournisseur)         { this._fourn.update(l => upsert(l, f, 'id')); }
+  upsertFournisseur(f: Fournisseur) { this._fourn.update(l => upsert(l, f, 'id')); }
 
-  addTicket(t: Ticket)            { this._tickets.update(l => [t, ...l]); }
-  addLignes(ls: LigneVente[])     { this._lignes.update(l => [...ls, ...l]); }
+  addTicket(t: Ticket) { this._tickets.update(l => [t, ...l]); }
+  addLignes(ls: LigneVente[]) { this._lignes.update(l => [...ls, ...l]); }
   addMouvement(m: MouvementStock) { this._mouvements.update(l => [m, ...l]); }
 
   decrementStock(code: string, qte: number) {
@@ -78,7 +78,7 @@ export class CacheService {
 
   invalidateAll() {
     this._articles.set([]); this._users.set([]);
-    this._tickets.set([]);  this._lignes.set([]);
+    this._tickets.set([]); this._lignes.set([]);
     this._mouvements.set([]); this._conds.set([]); this._fourn.set([]);
   }
 }

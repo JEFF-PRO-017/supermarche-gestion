@@ -6,8 +6,9 @@ import { CacheService } from '../../../core/services/cache.service';
 import { DataService } from '../../../core/services/data.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { Article } from '../../../core/models/supermarche.models';
+import { CATEGORIES, UNITES } from '../../../core/models/referentiels.constants';
 import { ArticleFormModalComponent } from '../article-form-modal/article-form-modal.component';
-import { ReapproModalComponent } from '../../../shared/components/reapprovisionnement-modal/reapprovisionnement-modal.component';
+import { ApproModalComponent } from '../../../shared/components/appro-modal/appro-modal.component';
 import { ConfirmModalComponent } from '../../../shared/components/confirm-modal/confirm-modal.component';
 import { ModalService } from '@shared/components/modal.service';
 import { FilterBarComponent, FilterBarState, FilterBarConfig } from '@shared/FilterBarComponent';
@@ -34,7 +35,7 @@ import { downloadBarcodeSVG, downloadAllBarcodesWord } from '../../../core/servi
         </div>
         <div class="d-flex gap-2">
           <button class="btn btn-sm btn-outline-secondary"
-                  title="Exporter tous les codes-barres Word"
+                  title="Exporter en Word les codes-barres des articles affichés sur cette page"
                   [disabled]="exportingWord()"
                   (click)="telechargerTousWord()">
             @if (exportingWord()) {
@@ -42,7 +43,7 @@ import { downloadBarcodeSVG, downloadAllBarcodesWord } from '../../../core/servi
             } @else {
               <i class="fa-solid fa-file-word me-1"></i>
             }
-            Export Word
+            Export Word (page)
           </button>
           @if (auth.isGerant()) {
             <a routerLink="/articles/nouveau" class="btn btn-sm btn-primary" title="Créer un nouvel article">
@@ -94,6 +95,9 @@ import { downloadBarcodeSVG, downloadAllBarcodesWord } from '../../../core/servi
                     </div>
                     <div>
                       <div class="fw-medium small">{{ a.nom }}</div>
+                      <div class="text-muted" style="font-size:11px">
+                        {{ a.code_article }}@if (categorie(a)) { · {{ categorie(a) }} }
+                      </div>
                       <span class="badge {{ badgeClass(a) }}" style="font-size:10px">{{ badgeLabel(a) }}</span>
                     </div>
                   </div>
@@ -111,7 +115,7 @@ import { downloadBarcodeSVG, downloadAllBarcodesWord } from '../../../core/servi
                     </div>
                     <small [class]="niveauAlerte(a) === 'CRITIQUE' ? 'text-danger'
                                   : niveauAlerte(a) === 'FAIBLE'   ? 'text-warning' : 'text-muted'">
-                      {{ a.stock_actuel }}
+                      {{ a.stock_actuel | number:'1.0-3' }} {{ symbole(a) }}
                     </small>
                   </div>
                 </td>
@@ -123,7 +127,7 @@ import { downloadBarcodeSVG, downloadAllBarcodesWord } from '../../../core/servi
                       <i class="fa-solid fa-barcode"></i>
                     </button>
                     @if (auth.isGerant()) {
-                      <button class="btn btn-outline-primary btn-sm" title="Réapprovisionner" (click)="ouvrirReappro(a)">
+                      <button class="btn btn-outline-primary btn-sm" title="Approvisionner" (click)="ouvrirReappro(a)">
                         <i class="fa-solid fa-arrow-up"></i>
                       </button>
                       <button class="btn btn-outline-secondary btn-sm" title="Modifier" (click)="ouvrirFormulaire(a)">
@@ -187,6 +191,14 @@ export class CatalogueComponent {
     this.pag.update(p => ({ ...p, page: 0 }));
   }
 
+  // Niveau d'alerte : une seule source (cache.alertes), identique partout dans l'application
+  private niveaux = computed(() =>
+    new Map(this.cache.alertes().map(x => [x.code_article, x.niveau] as const)));
+
+  niveauAlerte(a: Article): 'CRITIQUE' | 'FAIBLE' | null {
+    return this.niveaux().get(a.code_article) ?? null;
+  }
+
   articlesFiltres = computed(() => {
     const { search, select } = this.filter();
     const q = search.toLowerCase();
@@ -221,13 +233,14 @@ export class CatalogueComponent {
 
   // ── Helpers affichage ───────────────────────────────────────────────────────
 
-  niveauAlerte(a: Article): 'CRITIQUE' | 'FAIBLE' | null {
-    if (a.stock_actuel <= a.seuil_alerte)        return 'CRITIQUE';
-    if (a.stock_actuel <= a.seuil_alerte * 1.5)  return 'FAIBLE';
-    return null;
-  }
+  private catNoms = new Map(CATEGORIES.map(c => [c.id, c.nom] as const));
+  private uniteSymboles = new Map(UNITES.map(u => [u.id, u.symbole] as const));
+
+  categorie(a: Article): string { return a.categorie_id ? this.catNoms.get(a.categorie_id) ?? '' : ''; }
+  symbole(a: Article): string { return a.unite_stock_id ? this.uniteSymboles.get(a.unite_stock_id) ?? '' : ''; }
 
   stockPct(a: Article) {
+    if (!a.seuil_alerte) return 100;
     return Math.min(100, Math.round(a.stock_actuel / (a.seuil_alerte * 8) * 100));
   }
 
@@ -254,12 +267,18 @@ export class CatalogueComponent {
   // ── Modals ──────────────────────────────────────────────────────────────────
 
   ouvrirFormulaire(article?: Article) { this.modal.open(ArticleFormModalComponent, { article }); }
-  ouvrirReappro(article: Article)     { this.modal.open(ReapproModalComponent, { article }); }
+
+  ouvrirReappro(article: Article) {
+    this.modal.open(ApproModalComponent, {
+      code_article: article.code_article, nom_article: article.nom, prix_detail: article.prix_detail,
+    });
+  }
 
   async supprimer(article: Article) {
+    const reste = +article.stock_actuel > 0 ? ` Il reste ${article.stock_actuel} ${this.symbole(article) || 'unité(s)'} en stock.` : '';
     const ok = await this.modal.open(ConfirmModalComponent, {
       titre:   'Supprimer un article',
-      message: `Supprimer définitivement « ${article.nom} » ?`,
+      message: `Supprimer définitivement « ${article.nom} » ?${reste}`,
     });
     if (ok) this.data$.deleteArticle(article.code_article);
   }
