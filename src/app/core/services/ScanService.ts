@@ -196,7 +196,7 @@ export class ScanService {
     this._lastKey = now;
     if (e.key === 'Enter') {
       const code = this._buffer.trim(); this._buffer = '';
-      if (code.length >= 4) {
+      if (code.length >= 3) {
         if (this.mode() !== 'usb') this.mode.set('usb');
         e.preventDefault(); e.stopPropagation();
         this._scan$.next(code);
