@@ -51,18 +51,21 @@ export class DataService {
   private cache = inject(CacheService);
   private queue = inject(SheetsQueueServiceService);
   private sheets = inject(GoogleSheetsService);
+  private approsCharges = false;
 
   // ── Démarrage ──────────────────────────────────────────────────
   async initAppData(): Promise<void> {
     await this.chargerArticles();
     await this.chargerConditionnements();
     await this.chargerFournisseurs();
-    this.chargerEnArrierePlan(sheetMonth('SM_TICKETS'), H.tickets, rows => this.cache.setTickets(this.parse(rows, H.tickets)));
-    this.chargerEnArrierePlan(sheetMonth('SM_LIGNES'), H.lignes, rows => this.cache.setLignes(this.parse(rows, H.lignes)));
-    this.chargerEnArrierePlan(sheetMonth('SM_MOUVEMENTS'), H.mouvements, rows => this.cache.setMouvements(this.parse(rows, H.mouvements)));
+    // Arrière-plan : l'interface est déjà disponible
+    this.chargerMois(sheetMonth('SM_TICKETS'), H.tickets, l => this.cache.setTickets(l));
+    this.chargerMois(sheetMonth('SM_LIGNES'), H.lignes, l => this.cache.setLignes(l));
+    this.chargerMois(sheetMonth('SM_MOUVEMENTS'), H.mouvements,
+      l => this.cache.setMouvements(l.map((m: any) => ({ ...m, quantite: +m.quantite }))));
   }
 
-  private async chargerEnArrierePlan(feuille: string, headers: readonly string[], onBloc: (rows: any[][]) => void): Promise<void> {
+    private async chargerEnArrierePlan(feuille: string, headers: readonly string[], onBloc: (rows: any[][]) => void): Promise<void> {
     let debut = 2;
     while (true) {
       const lignes = await this.sheets.getRange(`${feuille}!A${debut}:Z${debut + BLOC - 1}`);
@@ -71,6 +74,16 @@ export class DataService {
       if (lignes.length < BLOC) break;
       debut += BLOC;
     }
+  }
+
+  private async chargerMois(feuille: string, headers: readonly string[], setter: (l: any[]) => void): Promise<void> {
+    const tous: any[] = [];
+    try {
+      await this.chargerEnArrierePlan(feuille, headers, rows => {
+        tous.push(...this.parse<any>(rows, headers));
+        setter([...tous]);
+      });
+    } catch (e) { console.warn('Chargement impossible :', feuille, e); }
   }
 
   private async chargerArticles(): Promise<void> {
@@ -117,6 +130,26 @@ export class DataService {
     return { tickets, lignes, mouvements };
   }
 
+    // Lecture unique de SM_APPROS (à la première ouverture d'une fiche article)
+  async chargerAppros(): Promise<void> {
+    if (this.approsCharges) return;
+    const tous: Approvisionnement[] = [];
+    await this.chargerEnArrierePlan(SHEET.appros, H.appros, rows => tous.push(...this.parse<Approvisionnement>(rows, H.appros)));
+    this.cache.mergeAppros(tous.map(p => ({
+      ...p,
+      quantite: +(p.quantite ?? 0), quantite_initiale: +(p.quantite_initiale ?? 0),
+      prix_achat_unitaire: +(p.prix_achat_unitaire ?? 0), montant_total: +(p.montant_total ?? 0),
+    })));
+    this.approsCharges = true;
+  }
+
+  // Mouvements d'un mois passé (uniquement à la demande)
+  async loadMouvementsMois(year: number, month: number): Promise<MouvementStock[]> {
+    const res: MouvementStock[] = [];
+    await this.chargerEnArrierePlan(sheetMonth('SM_MOUVEMENTS', new Date(year, month - 1)), H.mouvements,
+      rows => res.push(...this.parse<MouvementStock>(rows, H.mouvements)));
+    return res.map(m => ({ ...m, quantite: +m.quantite }));
+  }
   // ── Articles ───────────────────────────────────────────────────
   async addArticle(a: Article): Promise<void> {
     this.cache.upsertArticle(a);
@@ -215,6 +248,7 @@ export class DataService {
   }
 
   private enregistrerAppro(p: Approvisionnement): void {
+    this.cache.addAppro(p);
     this.queue.enqueue({ sheetName: SHEET.appros, rowData: this.toRow(p, H.appros) }, 'addRow');
     this.addMouvement({
       id: `MV-${Date.now()}-${p.code_article}`, code_article: p.code_article, type_mouvement: 'ENTREE',
@@ -324,5 +358,6 @@ export class DataService {
 
   invalidateCache(): void {
     this.cache.invalidateAll();
+    this.approsCharges = false;
   }
 }

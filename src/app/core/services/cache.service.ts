@@ -1,7 +1,8 @@
 // cache.service.ts — signaux supermarché
 import { Injectable, signal, computed } from '@angular/core';
 import {
-  Article, AppUser, Ticket, LigneVente, MouvementStock, AlerteStock, Conditionnement, Fournisseur
+  Article, AppUser, Ticket, LigneVente, MouvementStock, AlerteStock, Conditionnement, Fournisseur,
+  Approvisionnement
 } from '../models/supermarche.models';
 
 @Injectable({ providedIn: 'root' })
@@ -14,6 +15,7 @@ export class CacheService {
   private _mouvements = signal<MouvementStock[]>([]);
   private _conds = signal<Conditionnement[]>([]);
   private _fourn = signal<Fournisseur[]>([]);
+  private _appros = signal<Approvisionnement[]>([]);
 
   readonly alertes = computed<AlerteStock[]>(() =>
     this._articles()
@@ -40,6 +42,14 @@ export class CacheService {
     return this._mouvements().map(m => ({ ...m, article: idx.get(m.code_article) }));
   });
 
+  mergeAppros(d: Approvisionnement[]) {
+  this._appros.update(l => {
+    const m = new Map(d.map(p => [p.id, p] as const));
+    for (const p of l) m.set(p.id, p);
+    return [...m.values()];
+  });
+}
+
   // ── Getters ──
   getArticles() { return this._articles(); }
   getUsers() { return this._users(); }
@@ -49,6 +59,7 @@ export class CacheService {
   getConditionnements() { return this._conds(); }
   getConditionnementsArticle(code: string) { return this._conds().filter(c => c.code_article === code); }
   getFournisseurs() { return this._fourn(); }
+  getAppros() { return this._appros(); }
 
   // ── Setters ──
   setArticles(d: Article[]) { this._articles.set(d); }
@@ -58,7 +69,7 @@ export class CacheService {
   setMouvements(d: MouvementStock[]) { this._mouvements.set(d); }
   setConditionnements(d: Conditionnement[]) { this._conds.set(d); }
   setFournisseurs(d: Fournisseur[]) { this._fourn.set(d); }
-
+  setAppros(d: Approvisionnement[]) { this._appros.set(d); }
   // ── Upsert / ajout ──
   upsertArticle(a: Article) { this._articles.update(l => upsert(l, a, 'code_article')); }
   removeArticle(code: string) { this._articles.update(l => l.filter(x => x.code_article !== code)); }
@@ -70,6 +81,7 @@ export class CacheService {
   addTicket(t: Ticket) { this._tickets.update(l => [t, ...l]); }
   addLignes(ls: LigneVente[]) { this._lignes.update(l => [...ls, ...l]); }
   addMouvement(m: MouvementStock) { this._mouvements.update(l => [m, ...l]); }
+  addAppro(p: Approvisionnement) { this._appros.update(l => upsert(l, p, 'id')); }
 
   decrementStock(code: string, qte: number) {
     this._articles.update(l => l.map(a => a.code_article === code
@@ -79,7 +91,7 @@ export class CacheService {
   invalidateAll() {
     this._articles.set([]); this._users.set([]);
     this._tickets.set([]); this._lignes.set([]);
-    this._mouvements.set([]); this._conds.set([]); this._fourn.set([]);
+    this._mouvements.set([]); this._conds.set([]); this._fourn.set([]);this._appros.set([]);
   }
 }
 

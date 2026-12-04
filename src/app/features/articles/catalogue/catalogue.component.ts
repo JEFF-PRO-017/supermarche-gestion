@@ -121,6 +121,9 @@ import { downloadBarcodeSVG, downloadAllBarcodesWord } from '../../../core/servi
                 </td>
                 <td class="text-center">
                   <div class="btn-group btn-group-sm">
+                  <a class="btn btn-outline-info btn-sm" title="Voir le détail" [routerLink]="['/articles', a.code_article]">
+                    <i class="fa-solid fa-eye"></i>
+                  </a>
                     <button class="btn btn-outline-dark btn-sm"
                             title="Télécharger code-barres SVG"
                             (click)="telechargerBarcode(a)">
@@ -168,23 +171,23 @@ import { downloadBarcodeSVG, downloadAllBarcodesWord } from '../../../core/servi
 export class CatalogueComponent {
   protected cache = inject(CacheService);
   protected data$ = inject(DataService);
-  protected auth  = inject(AuthService);
-  private modal   = inject(ModalService);
+  protected auth = inject(AuthService);
+  private modal = inject(ModalService);
 
-  pag           = signal({ page: 0, pageSize: 10 });
+  pag = signal({ page: 0, pageSize: 10 });
   exportingWord = signal(false);
   private filter = signal<FilterBarState>({ search: '', select: '' });
 
   readonly filterConfig: FilterBarConfig = {
     searchPlaceholder: 'Code ou nom...',
     selectOptions: [
-      { value: 'alerte', label: 'En alerte',  icon: 'fa-triangle-exclamation' },
-      { value: 'ok',     label: 'Stock OK',   icon: 'fa-circle-check' },
+      { value: 'alerte', label: 'En alerte', icon: 'fa-triangle-exclamation' },
+      { value: 'ok', label: 'Stock OK', icon: 'fa-circle-check' },
     ],
     selectPlaceholder: 'Tous',
   };
 
-  onPage(page: number)     { this.pag.update(p => ({ ...p, page })); }
+  onPage(page: number) { this.pag.update(p => ({ ...p, page })); }
   onPageSize(size: number) { this.pag.set({ page: 0, pageSize: size }); }
   onFilter(state: FilterBarState) {
     this.filter.set(state);
@@ -206,7 +209,7 @@ export class CatalogueComponent {
       const matchQ = !q || a.nom.toLowerCase().includes(q) || a.code_article.toLowerCase().includes(q);
       const matchS = !select
         || (select === 'alerte' && !!this.niveauAlerte(a))
-        || (select === 'ok'    && !this.niveauAlerte(a));
+        || (select === 'ok' && !this.niveauAlerte(a));
       return matchQ && matchS;
     });
   });
@@ -277,7 +280,7 @@ export class CatalogueComponent {
   async supprimer(article: Article) {
     const reste = +article.stock_actuel > 0 ? ` Il reste ${article.stock_actuel} ${this.symbole(article) || 'unité(s)'} en stock.` : '';
     const ok = await this.modal.open(ConfirmModalComponent, {
-      titre:   'Supprimer un article',
+      titre: 'Supprimer un article',
       message: `Supprimer définitivement « ${article.nom} » ?${reste}`,
     });
     if (ok) this.data$.deleteArticle(article.code_article);

@@ -52,6 +52,11 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/articles/article-form-page/article-form-page.component')
         .then(m => m.ArticleFormPageComponent),
+  }, 
+   {
+    path: 'articles/:code',
+    loadComponent: () => import('./features/articles/article-detail/article-detail.component')
+      .then(m => m.ArticleDetailComponent),
   },
   {
     path: 'seed',
@@ -59,5 +64,6 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/seed/seed.component').then(m => m.SeedComponent),
   },
+
   { path: '**', redirectTo: 'caisse' },
 ];
