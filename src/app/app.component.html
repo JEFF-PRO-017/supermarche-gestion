@@ -1,0 +1,262 @@
+
+@if (auth.isLoggedIn()) {
+
+  <!-- NAVBAR SUPERIEURE -->
+  <nav class="navbar bg-white border-bottom sticky-top px-3 app-navbar">
+
+    <span class="navbar-brand mb-0 fw-semibold text-dark fs-6">
+      <i class="fa-solid fa-store text-success me-2"></i>
+
+      <span class="d-none d-sm-inline">
+        {{ app_name }}
+      </span>
+
+      <span class="d-sm-none">
+        {{ app_name_sm }}
+      </span>
+    </span>
+
+    <div class="d-flex align-items-center gap-2">
+
+      <!-- Hors ligne -->
+      @if (!online()) {
+        <span class="badge bg-danger" title="Hors ligne">
+          <i class="fa-solid fa-wifi-slash"></i>
+        </span>
+      }
+
+      <!-- Opérations en attente -->
+      @if (queueSize() > 0) {
+        <button
+          class="btn btn-warning btn-sm"
+          title="Opérations en attente"
+          (click)="viderQueue()">
+
+          <i class="fa-solid fa-clock-rotate-left me-1"></i>
+          {{ queueSize() }}
+
+        </button>
+      }
+
+      <!-- Utilisateur -->
+      <div class="d-none d-sm-flex flex-column align-items-end lh-1">
+
+        <small class="fw-semibold text-dark user-name">
+          {{ auth.user()?.nom }}
+        </small>
+
+        <span
+          class="badge mt-1"
+          [ngClass]="roleBadgeClass()">
+
+          {{ auth.user()?.role }}
+
+        </span>
+
+      </div>
+
+      <!-- Recharger -->
+      <button
+        class="btn btn-outline-secondary btn-sm"
+        title="Recharger"
+        (click)="recharger()"
+        [disabled]="reloading()">
+
+        <i
+          class="fa-solid fa-rotate"
+          [class.fa-spin]="reloading()">
+        </i>
+
+      </button>
+
+      <!-- Déconnexion -->
+      <button
+        class="btn btn-outline-danger btn-sm"
+        title="Déconnexion"
+        (click)="auth.logout()">
+
+        <i class="fa-solid fa-right-from-bracket"></i>
+
+      </button>
+
+    </div>
+  </nav>
+
+  <!-- CONTENU PRINCIPAL -->
+  <main class="container-fluid container-md py-3 px-3 app-main">
+    <router-outlet />
+  </main>
+
+  <!-- NAVIGATION BASSE -->
+  <nav class="bottom-navigation">
+
+    <!-- Caisse -->
+    <a
+      class="nav-item"
+      routerLink="/caisse"
+      routerLinkActive="active"
+      [routerLinkActiveOptions]="{ exact: true }">
+
+      <i class="fa-solid fa-cash-register"></i>
+      <span>Caisse</span>
+
+    </a>
+
+    <!-- Articles -->
+    <a
+      class="nav-item"
+      routerLink="/catalogue"
+      routerLinkActive="active"
+      [routerLinkActiveOptions]="{ exact: true }">
+
+      <i class="fa-solid fa-box"></i>
+      <span>Articles</span>
+
+    </a>
+
+    <!-- Historique -->
+    <a
+      class="nav-item"
+      routerLink="/historique"
+      routerLinkActive="active"
+      [routerLinkActiveOptions]="{ exact: true }">
+
+      <i class="fa-solid fa-chart-column"></i>
+      <span>Historique</span>
+
+    </a>
+
+    <!-- MENU PLUS -->
+    <div class="more-container">
+
+      <button
+        type="button"
+        class="nav-item more-button"
+        [class.active]="menuPlusOuvert()"
+        [attr.aria-expanded]="menuPlusOuvert()"
+        aria-label="Afficher les autres pages"
+        (click)="toggleMenuPlus($event)">
+
+        <i class="fa-solid fa-ellipsis-vertical"></i>
+        <span>Plus</span>
+
+      </button>
+
+      @if (menuPlusOuvert()) {
+
+        <div
+          class="more-menu"
+          (click)="$event.stopPropagation()">
+
+          <div class="more-menu-header">
+            <span>Autres fonctionnalités</span>
+
+            <button
+              type="button"
+              class="menu-close"
+              (click)="fermerMenuPlus()"
+              aria-label="Fermer le menu">
+
+              <i class="fa-solid fa-xmark"></i>
+
+            </button>
+          </div>
+
+          <!-- Inventaires -->
+          <a
+            routerLink="/inventaires"
+            routerLinkActive="menu-link-active"
+            class="more-menu-link"
+            (click)="fermerMenuPlus()">
+
+            <span class="menu-icon">
+              <i class="fa-solid fa-clipboard-list"></i>
+            </span>
+
+            <span>Inventaires</span>
+            <i class="fa-solid fa-chevron-right menu-arrow"></i>
+
+          </a>
+
+          <!-- Fournisseurs -->
+          <a
+            routerLink="/fournisseurs"
+            routerLinkActive="menu-link-active"
+            class="more-menu-link"
+            (click)="fermerMenuPlus()">
+
+            <span class="menu-icon">
+              <i class="fa-solid fa-truck"></i>
+            </span>
+
+            <span>Fournisseurs</span>
+            <i class="fa-solid fa-chevron-right menu-arrow"></i>
+
+          </a>
+
+          <!-- Nouvel article -->
+          <a
+            routerLink="/articles/nouveau"
+            routerLinkActive="menu-link-active"
+            class="more-menu-link"
+            (click)="fermerMenuPlus()">
+
+            <span class="menu-icon">
+              <i class="fa-solid fa-circle-plus"></i>
+            </span>
+
+            <span>Nouvel article</span>
+            <i class="fa-solid fa-chevron-right menu-arrow"></i>
+
+          </a>
+
+          <!-- Utilisateurs -->
+          @if (auth.isAdmin()) {
+
+            <a
+              routerLink="/users"
+              routerLinkActive="menu-link-active"
+              class="more-menu-link"
+              (click)="fermerMenuPlus()">
+
+              <span class="menu-icon">
+                <i class="fa-solid fa-users"></i>
+              </span>
+
+              <span>Utilisateurs</span>
+              <span class="admin-label">ADMIN</span>
+
+            </a>
+
+          }
+
+          <!-- Manuel -->
+          <a
+            routerLink="/manuel"
+            routerLinkActive="menu-link-active"
+            class="more-menu-link"
+            (click)="fermerMenuPlus()">
+
+            <span class="menu-icon">
+              <i class="fa-solid fa-book-open"></i>
+            </span>
+
+            <span>Manuel d'utilisation</span>
+            <i class="fa-solid fa-chevron-right menu-arrow"></i>
+
+          </a>
+
+        </div>
+
+      }
+
+    </div>
+
+  </nav>
+
+} @else {
+
+  <!-- PAGE DE CONNEXION -->
+  <router-outlet />
+
+}
