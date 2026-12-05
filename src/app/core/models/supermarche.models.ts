@@ -153,7 +153,7 @@ export interface LignePanier {
   prix_unitaire: number;
   tarif: TarifApplique;
   sous_total: number;
-
+  code_barre_scanne?: string;
   conditionnement?: Conditionnement;  // absent = vente à l'unité de base
 }
 

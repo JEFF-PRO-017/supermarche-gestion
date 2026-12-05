@@ -61,18 +61,22 @@ export class ConditionnementService {
     if (!art) throw new Error(`Article introuvable : ${code}`);
     if (!nom.trim()) throw new Error('Le nom est requis.');
     if (!(facteur > 0)) throw new Error('Le facteur doit être supérieur à 0.');
-    if (this.actifs(code).some(c => c.facteur_conversion === facteur && c.usage !== 'ACHAT'))
+    if (facteur === 1) throw new Error("Le facteur 1 correspond à l'unité de base.");
+    if (this.actifs(code).some(c => +c.facteur_conversion === facteur && c.usage !== 'ACHAT'))
       throw new Error('Un conditionnement de vente avec ce facteur existe déjà.');
-    if (!this.defaut(code)) throw new Error("Cet article n'a pas de conditionnement de base. Enregistrez-le d'abord.");
 
-    const n = Math.max(0, ...this.cache.getConditionnementsArticle(code).map(c => +(c.id.split('-').pop() ?? 0) || 0));
-    const c: Conditionnement = {
-      id: `CND-${code}-${n + 1}`, code_article: code, nom: nom.trim(), facteur_conversion: facteur,
-      usage: 'VENTE', statut: 'ACTIF',
-      prix_achat: Math.round((+art.prix_achat || 0) * facteur),
-      ...this.prix.prixConditionnement(art, facteur),
-    };
-    this.data.saveConditionnements([c]);
+    let n = Math.max(0, ...this.cache.getConditionnementsArticle(code).map(c => +(c.id.split('-').pop() ?? 0) || 0));
+    const modele = (nomC: string, fac: number, usage: Conditionnement['usage']): Conditionnement => ({
+      id: `CND-${code}-${++n}`, code_article: code, nom: nomC, facteur_conversion: fac,
+      usage, statut: 'ACTIF', prix_achat: Math.round((+art.prix_achat || 0) * fac),
+      ...this.prix.prixConditionnement(art, fac),
+    });
+
+    const aCreer: Conditionnement[] = [];
+    if (!this.defaut(code)) aCreer.push(modele('Unité', 1, 'ACHAT_VENTE'));   // ancien article : unité de base d'abord
+    const c = modele(nom.trim(), facteur, 'VENTE');
+    aCreer.push(c);
+    this.data.saveConditionnements(aCreer);
     return c;
   }
 }

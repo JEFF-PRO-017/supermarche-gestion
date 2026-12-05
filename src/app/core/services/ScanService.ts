@@ -165,51 +165,84 @@ export async function downloadAllBarcodesWord(articles: Article[]): Promise<void
   a.click();
   URL.revokeObjectURL(a.href);
 }
-
 // ── ScanService ───────────────────────────────────────────────────────────────
+const CLE_MODE_SCAN = 'sm_scan_mode';
+
 @Injectable({ providedIn: 'root' })
 export class ScanService {
   private _scan$ = new Subject<string>();
   readonly scan$: Observable<string> = this._scan$.asObservable();
 
-  readonly mode      = signal<ScanMode>('camera');
-  readonly modeLabel = computed(() => this.mode() === 'usb' ? 'Scanner USB actif' : 'Caméra active');
+  // Mode mémorisé par appareil : tablette tactile → caméra, PC → scanner USB / clavier
+  readonly mode      = signal<ScanMode>(ScanService.modeInitial());
+  readonly modeLabel = computed(() => this.mode() === 'usb' ? 'Scanner USB / clavier' : 'Caméra');
   readonly modeColor = computed(() => this.mode() === 'usb' ? 'text-info' : 'text-success');
 
-  private _buffer  = '';
+  private _buffer = '';
   private _lastKey = 0;
-  private readonly USB_THRESHOLD_MS = 50;
+  private _dernierCode = '';
+  private _dernierTemps = 0;
+  private readonly RAFALE_MS = 50;    // délai max entre 2 touches d'un lecteur
+  private readonly ENTREE_MS = 150;   // délai max entre le dernier caractère et Entrée
   private _listener = this._onKeydown.bind(this);
 
   constructor() { window.addEventListener('keydown', this._listener, true); }
 
+  private static modeInitial(): ScanMode {
+    try {
+      const m = localStorage.getItem(CLE_MODE_SCAN);
+      if (m === 'usb' || m === 'camera') return m;
+    } catch { /* stockage indisponible */ }
+    return window.matchMedia?.('(pointer: coarse)').matches ? 'camera' : 'usb';
+  }
+
+  /** Scan caméra : un même code n'est pas renvoyé tant qu'il reste devant l'objectif */
   emitFromCamera(code: string): void {
     if (this.mode() === 'usb') return;
+    const now = Date.now();
+    const doublon = code === this._dernierCode && now - this._dernierTemps < 1500;
+    this._dernierCode = code;
+    this._dernierTemps = now;
+    if (doublon) return;
     this._scan$.next(code);
   }
 
-  forceMode(mode: ScanMode): void { this.mode.set(mode); this._buffer = ''; }
+  /** Choix manuel du mode, mémorisé sur cet appareil */
+  forceMode(mode: ScanMode): void {
+    this.mode.set(mode);
+    this._buffer = '';
+    try { localStorage.setItem(CLE_MODE_SCAN, mode); } catch { /* ignoré */ }
+  }
+
   destroy(): void { window.removeEventListener('keydown', this._listener, true); }
 
+  // Un lecteur USB « tape » le code très vite puis Entrée. Une saisie humaine (lente) n'est jamais
+  // interceptée : les champs montant, quantité, recherche… fonctionnent normalement.
   private _onKeydown(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     const now = Date.now(), delta = now - this._lastKey;
     this._lastKey = now;
+
     if (e.key === 'Enter') {
-      const code = this._buffer.trim(); this._buffer = '';
-      if (code.length >= 3) {
-        if (this.mode() !== 'usb') this.mode.set('usb');
+      const code = this._buffer.trim();
+      this._buffer = '';
+      if (code.length >= 3 && delta < this.ENTREE_MS) {
+        this._nettoyerChamp(code);
         e.preventDefault(); e.stopPropagation();
+        if (this.mode() !== 'usb') this.mode.set('usb');   // lecteur détecté (non mémorisé)
         this._scan$.next(code);
       }
       return;
     }
-    if (delta < this.USB_THRESHOLD_MS || this.mode() === 'usb') {
-      if (e.key.length === 1) {
-        this._buffer += e.key;
-        if (this.mode() === 'usb') { e.preventDefault(); e.stopPropagation(); }
-      }
-    } else {
-      if (this._buffer.length > 0) { this._buffer = ''; if (this.mode() === 'usb') this.mode.set('camera'); }
-    }
+    if (e.key.length !== 1) return;   // Tab, flèches, F2… ignorés
+    this._buffer = delta < this.RAFALE_MS ? this._buffer + e.key : e.key;
+  }
+
+  // Retire du champ actif les caractères tapés par le lecteur
+  private _nettoyerChamp(code: string): void {
+    const el = document.activeElement as HTMLInputElement | null;
+    if (!el || typeof el.value !== 'string' || !el.value.endsWith(code)) return;
+    el.value = el.value.slice(0, -code.length);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
   }
 }
