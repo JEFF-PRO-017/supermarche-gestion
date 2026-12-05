@@ -11,6 +11,7 @@ import { CATEGORIES, UNITES } from '../../../core/models/referentiels.constants'
 import { ModalService } from '@shared/components/modal.service';
 import { ArticleFormModalComponent } from '../article-form-modal/article-form-modal.component';
 import { ApproModalComponent } from '../../../shared/components/appro-modal/appro-modal.component';
+import { InventaireArticleModalComponent } from '@shared/components/inventaire-article-modal/inventaire-article-modal.component';
 
 @Component({
   selector: 'app-article-detail',
@@ -32,6 +33,10 @@ import { ApproModalComponent } from '../../../shared/components/appro-modal/appr
               <button class="btn btn-sm btn-primary" (click)="approvisionner()">
                 <i class="fa-solid fa-arrow-up me-1"></i>Approvisionner
               </button>
+              <!-- dans le bloc @if (auth.isGerant()) de l'en-tête, après le bouton Approvisionner -->
+<button class="btn btn-sm btn-outline-warning" (click)="inventorier()">
+  <i class="fa-solid fa-clipboard-check me-1"></i>Inventaire
+</button>
               <button class="btn btn-sm btn-outline-secondary" (click)="modifier()">
                 <i class="fa-solid fa-pen me-1"></i>Modifier
               </button>
@@ -382,4 +387,8 @@ export class ArticleDetailComponent implements OnInit {
   }
   typeLabel(t: TypeMouvement): string { return t === 'ENTREE' ? 'Entrée' : t === 'SORTIE_VENTE' ? 'Vente' : 'Correction'; }
   typeClass(t: TypeMouvement): string { return t === 'ENTREE' ? 'bg-success' : t === 'SORTIE_VENTE' ? 'bg-secondary' : 'bg-warning text-dark'; }
+inventorier(): void {
+  const a = this.article();
+  if (a) this.modal.open(InventaireArticleModalComponent, { code_article: a.code_article });
+}
 }

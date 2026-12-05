@@ -14,6 +14,7 @@ import { ModalService } from '@shared/components/modal.service';
 import { FilterBarComponent, FilterBarState, FilterBarConfig } from '@shared/FilterBarComponent';
 import { PaginationComponent } from '@shared/PaginationComponent';
 import { downloadBarcodeSVG, downloadAllBarcodesWord } from '../../../core/services/ScanService';
+import { InventaireArticleModalComponent } from '@shared/components/inventaire-article-modal/inventaire-article-modal.component';
 
 @Component({
   selector: 'app-catalogue',
@@ -133,6 +134,9 @@ import { downloadBarcodeSVG, downloadAllBarcodesWord } from '../../../core/servi
                       <button class="btn btn-outline-primary btn-sm" title="Approvisionner" (click)="ouvrirReappro(a)">
                         <i class="fa-solid fa-arrow-up"></i>
                       </button>
+                      <button class="btn btn-outline-warning btn-sm" title="Inventaire (compter ce produit)" (click)="inventorier(a)">
+  <i class="fa-solid fa-clipboard-check"></i>
+</button>
                       <button class="btn btn-outline-secondary btn-sm" title="Modifier" (click)="ouvrirFormulaire(a)">
                         <i class="fa-solid fa-pen"></i>
                       </button>
@@ -200,7 +204,8 @@ export class CatalogueComponent {
 
   niveauAlerte(a: Article): 'CRITIQUE' | 'FAIBLE' | null {
     return this.niveaux().get(a.code_article) ?? null;
-  }
+  }inventorier(a: Article) { this.modal.open(InventaireArticleModalComponent, { code_article: a.code_article }); }
+
 
   articlesFiltres = computed(() => {
     const { search, select } = this.filter();

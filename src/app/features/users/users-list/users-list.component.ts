@@ -5,13 +5,14 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { DataService } from '../../../core/services/data.service';
 import { AppUser, Role } from '../../../core/models/supermarche.models';
 import { hash } from 'bcryptjs';
+import { RouterLink } from '@angular/router';
 
 declare const bootstrap: any;
 
 @Component({
   selector: 'app-users-list',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink],
   template: `
     <div class="container-fluid py-3">
 
@@ -43,7 +44,11 @@ declare const bootstrap: any;
               </div>
               <span class="badge rounded-pill {{ roleBadge(u.role) }}">{{ u.role }}</span>
               <div class="d-flex gap-2">
-                <button class="btn btn-sm btn-outline-secondary px-2" title="Modifier" (click)="ouvrir(u)">
+                
+             <a class="btn btn-sm btn-outline-info px-2" title="Activité" [routerLink]="['/users', u.id]">
+  <i class="fa-solid fa-clock-rotate-left"></i>
+</a> 
+              <button class="btn btn-sm btn-outline-secondary px-2" title="Modifier" (click)="ouvrir(u)">
                   <i class="fa-solid fa-pen"></i>
                 </button>
                 <button class="btn btn-sm btn-outline-danger px-2" title="Supprimer" (click)="confirmerSuppression(u)">
@@ -191,7 +196,7 @@ export class UsersListComponent {
     const hashedPassword = v.mot_de_passe
       ? await hash(v.mot_de_passe, 5)
       : (this.editingPassword);
-      
+
     const user: AppUser = {
       id: this.editingId ?? `USR-${Date.now()}`,
       nom: v.nom!,

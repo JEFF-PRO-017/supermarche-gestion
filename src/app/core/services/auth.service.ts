@@ -70,7 +70,10 @@ export class AuthService {
   }
 
   // ── Déconnexion ────────────────────────────────────────────────
-  logout(): void {
+  logout(motif = ''): void {
+  const u = this._user();
+  if (u) this.$data.journaliser('DECONNEXION', 'SESSION', u.id, motif, u.id);
+  this.arreterSurveillance();
     this.arreterSurveillance();
     this._user.set(null);
     this.$data.invalidateCache()
@@ -111,7 +114,7 @@ export class AuthService {
       // On rentre dans la zone Angular pour que le router et les signals fonctionnent
       this.zone.run(() => {
         console.info('[AuthService] Déconnexion pour inactivité');
-        this.logout();
+        this.logout('inactivité');
       });
     }, DELAI);
   }
@@ -120,6 +123,7 @@ export class AuthService {
 
   private ouvrirSession(user: AppUser): void {
     this._user.set(user);
+    this.$data.journaliser('CONNEXION', 'SESSION', user.id, '', user.id);
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
     this.demarrerSurveillance(); // démarre la surveillance dès la connexion
   }

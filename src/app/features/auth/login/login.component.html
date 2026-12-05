@@ -1,0 +1,201 @@
+
+<main class="login-page">
+
+  <!-- Panneau de présentation : PC uniquement -->
+  <section class="login-presentation">
+
+    <div class="presentation-content">
+
+      <div class="brand">
+        <div class="brand-icon">
+          <i class="fa-solid fa-store"></i>
+        </div>
+
+        <div>
+          <h2>{{ app_name }}</h2>
+          <span>ESPACE DE GESTION</span>
+        </div>
+      </div>
+
+      <div class="presentation-text">
+        <span class="presentation-label">
+          PLATEFORME DE GESTION
+        </span>
+
+        <h1>
+          Gérez votre activité
+          <span>en toute simplicité.</span>
+        </h1>
+
+        <p>
+          Une solution centralisée pour piloter vos ventes,
+          vos stocks et vos approvisionnements au quotidien.
+        </p>
+      </div>
+
+      <div class="features">
+
+        <div class="feature-item">
+          <i class="fa-solid fa-boxes-stacked"></i>
+          <span>Gestion des stocks</span>
+        </div>
+
+        <div class="feature-item">
+          <i class="fa-solid fa-cash-register"></i>
+          <span>Gestion des ventes</span>
+        </div>
+
+        <div class="feature-item">
+          <i class="fa-solid fa-chart-line"></i>
+          <span>Suivi d'activité</span>
+        </div>
+
+      </div>
+
+      <div class="presentation-footer">
+        <span>Une gestion plus simple, au quotidien.</span>
+      </div>
+
+    </div>
+
+  </section>
+
+  <!-- Zone de connexion -->
+  <section class="login-content">
+
+    <div class="login-card">
+
+      <!-- Logo mobile et tablette -->
+      <div class="mobile-brand">
+        <div class="brand-icon">
+          <i class="fa-solid fa-store"></i>
+        </div>
+
+        <div>
+          <h2>{{ app_name }}</h2>
+          <span>SYSTÈME DE GESTION</span>
+        </div>
+      </div>
+
+      <div class="login-heading">
+        <span class="welcome-label">ESPACE UTILISATEUR</span>
+
+        <h2>Bienvenue !</h2>
+
+        <p>
+          Connectez-vous pour accéder à votre espace de travail.
+        </p>
+      </div>
+
+      <!-- Message d'erreur -->
+      @if (erreur()) {
+        <div class="login-error" role="alert">
+          <i class="fa-solid fa-circle-exclamation"></i>
+
+          <span>
+            Identifiant ou mot de passe incorrect.
+          </span>
+        </div>
+      }
+
+      <form (ngSubmit)="login()" autocomplete="on">
+
+        <!-- Identifiant -->
+        <div class="form-field">
+
+          <label for="username">Identifiant</label>
+
+          <div class="input-wrapper"
+               [class.input-error]="erreur()">
+
+            <i class="fa-regular fa-user input-icon"></i>
+
+            <input
+              id="username"
+              type="text"
+              name="username"
+              [(ngModel)]="username"
+              placeholder="Saisissez votre identifiant"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            />
+
+          </div>
+
+        </div>
+
+        <!-- Mot de passe -->
+        <div class="form-field">
+
+          <label for="password">Mot de passe</label>
+
+          <div class="input-wrapper"
+               [class.input-error]="erreur()">
+
+            <i class="fa-solid fa-lock input-icon"></i>
+
+            <input
+              id="password"
+              [type]="afficherPwd() ? 'text' : 'password'"
+              name="password"
+              [(ngModel)]="password"
+              placeholder="Saisissez votre mot de passe"
+              autocomplete="current-password"
+              required
+            />
+
+            <button
+              type="button"
+              class="password-toggle"
+              (click)="afficherPwd.set(!afficherPwd())"
+              [attr.aria-label]="afficherPwd()
+                ? 'Masquer le mot de passe'
+                : 'Afficher le mot de passe'">
+
+              <i class="fa-solid"
+                 [class.fa-eye]="!afficherPwd()"
+                 [class.fa-eye-slash]="afficherPwd()">
+              </i>
+
+            </button>
+
+          </div>
+
+        </div>
+
+        <!-- Connexion -->
+        <button
+          type="submit"
+          class="login-button"
+          [disabled]="chargement() || !username.trim() || !password">
+
+          @if (chargement()) {
+            <span class="spinner-border spinner-border-sm"></span>
+            Connexion en cours...
+          } @else {
+            <span>Se connecter</span>
+            <i class="fa-solid fa-arrow-right"></i>
+          }
+
+        </button>
+
+      </form>
+
+      <!-- Manuel -->
+      <a routerLink="/manuel" class="manual-link">
+        <i class="fa-regular fa-circle-question"></i>
+        Consulter le manuel d'utilisation
+      </a>
+
+      <div class="login-footer">
+        <span>{{ app_name }}</span>
+        <span>Accès sécurisé</span>
+      </div>
+
+    </div>
+
+  </section>
+
+</main>

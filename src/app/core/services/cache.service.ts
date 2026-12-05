@@ -2,7 +2,9 @@
 import { Injectable, signal, computed } from '@angular/core';
 import {
   Article, AppUser, Ticket, LigneVente, MouvementStock, AlerteStock, Conditionnement, Fournisseur,
-  Approvisionnement
+  Approvisionnement,
+  AuditEntry,
+  Inventaire
 } from '../models/supermarche.models';
 
 @Injectable({ providedIn: 'root' })
@@ -16,6 +18,9 @@ export class CacheService {
   private _conds = signal<Conditionnement[]>([]);
   private _fourn = signal<Fournisseur[]>([]);
   private _appros = signal<Approvisionnement[]>([]);
+  private _inventaires = signal<Inventaire[]>([]);
+  private _audit = signal<AuditEntry[]>([]);      // actions de la session
+
 
   readonly alertes = computed<AlerteStock[]>(() =>
     this._articles()
@@ -50,6 +55,19 @@ export class CacheService {
   });
 }
 
+getInventaires() { return this._inventaires(); }
+addInventaire(i: Inventaire) { this._inventaires.update(l => upsert(l, i, 'id')); }
+// fusion : les inventaires créés localement priment sur ceux lus dans Sheets
+mergeInventaires(d: Inventaire[]) {
+  this._inventaires.update(l => {
+    const m = new Map(d.map(i => [i.id, i] as const));
+    for (const i of l) m.set(i.id, i);
+    return [...m.values()];
+  });
+}
+removeFournisseur(id: string) { this._fourn.update(l => l.filter(x => x.id !== id)); }
+getAudit() { return this._audit(); }
+addAudit(e: AuditEntry) { this._audit.update(l => [e, ...l]); }
   // ── Getters ──
   getArticles() { return this._articles(); }
   getUsers() { return this._users(); }
@@ -92,6 +110,7 @@ export class CacheService {
     this._articles.set([]); this._users.set([]);
     this._tickets.set([]); this._lignes.set([]);
     this._mouvements.set([]); this._conds.set([]); this._fourn.set([]);this._appros.set([]);
+    this._inventaires.set([]); this._audit.set([]);
   }
 }
 

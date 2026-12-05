@@ -1,14 +1,14 @@
 // data.service.ts — supermarché : seul point d'écriture vers Sheets
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, inject } from '@angular/core';
 import { CacheService } from './cache.service';
 import { SheetsQueueServiceService } from './sheets-queue.service';
 import { GoogleSheetsService } from './@google-sheets/google-sheets.service';
 import {
-  Article, AppUser, Ticket, LigneVente, MouvementStock,
-  Conditionnement, Fournisseur, Approvisionnement, Inventaire
+  Article, AppUser, Ticket, LigneVente, MouvementStock, Conditionnement, Fournisseur,
+  Approvisionnement, Inventaire, StatutInventaire, AuditEntry, ActionAudit
 } from '../models/supermarche.models';
-import { ADMIN_TEST } from './auth.service';
-import { encodeLignes } from './lignes.codec';
+import { ADMIN_TEST, AuthService } from './auth.service';
+import { decodeLignes, encodeLignes } from './lignes.codec';
 
 export const SHEET = {
   articles: 'SM_ARTICLES',
@@ -34,9 +34,11 @@ export const H = {
   fournisseurs: ['id', 'nom', 'telephone', 'adresse'],
   appros: ['id', 'date', 'reference', 'fournisseur_id', 'code_article', 'conditionnement_id', 'quantite', 'quantite_initiale', 'prix_achat_unitaire', 'montant_total', 'numero_lot', 'date_peremption', 'statut', 'id_utilisateur'],
   inventaires: ['id', 'date', 'statut', 'id_utilisateur', 'lignes'],
+  audit: ['id', 'date', 'id_utilisateur', 'action', 'entite', 'cle', 'detail'],
 } as const;
 
 const BLOC = 100;
+type Partie = 'tickets' | 'lignes' | 'mouvements';
 
 @Injectable({ providedIn: 'root' })
 export class DataService {
@@ -51,7 +53,11 @@ export class DataService {
   private cache = inject(CacheService);
   private queue = inject(SheetsQueueServiceService);
   private sheets = inject(GoogleSheetsService);
+  private injector = inject(Injector);          // AuthService récupéré à l'usage (évite une dépendance circulaire)
+
   private approsCharges = false;
+  private inventairesCharges = false;
+  private moisAssure = sheetMonth('X');
 
   // ── Démarrage ──────────────────────────────────────────────────
   async initAppData(): Promise<void> {
@@ -65,7 +71,17 @@ export class DataService {
       l => this.cache.setMouvements(l.map((m: any) => ({ ...m, quantite: +m.quantite }))));
   }
 
-    private async chargerEnArrierePlan(feuille: string, headers: readonly string[], onBloc: (rows: any[][]) => void): Promise<void> {
+  private async chargerMois(feuille: string, headers: readonly string[], setter: (l: any[]) => void): Promise<void> {
+    const tous: any[] = [];
+    try {
+      await this.chargerEnArrierePlan(feuille, headers, rows => {
+        tous.push(...this.parse<any>(rows, headers));
+        setter([...tous]);                       // les blocs s'additionnent
+      });
+    } catch (e) { console.warn('Chargement impossible :', feuille, e); }
+  }
+
+  private async chargerEnArrierePlan(feuille: string, headers: readonly string[], onBloc: (rows: any[][]) => void): Promise<void> {
     let debut = 2;
     while (true) {
       const lignes = await this.sheets.getRange(`${feuille}!A${debut}:Z${debut + BLOC - 1}`);
@@ -76,18 +92,8 @@ export class DataService {
     }
   }
 
-  private async chargerMois(feuille: string, headers: readonly string[], setter: (l: any[]) => void): Promise<void> {
-    const tous: any[] = [];
-    try {
-      await this.chargerEnArrierePlan(feuille, headers, rows => {
-        tous.push(...this.parse<any>(rows, headers));
-        setter([...tous]);
-      });
-    } catch (e) { console.warn('Chargement impossible :', feuille, e); }
-  }
-
   private async chargerArticles(): Promise<void> {
-    let tous: Article[] = [];
+    const tous: Article[] = [];
     await this.chargerEnArrierePlan(SHEET.articles, H.articles, rows => tous.push(...this.parse<Article>(rows, H.articles)));
     this.cache.setArticles(tous.map(a => ({
       ...a,
@@ -121,16 +127,7 @@ export class DataService {
     this.cache.setUsers(tous);
   }
 
-  async loadMonth(year: number, month: number): Promise<{ tickets: Ticket[]; lignes: LigneVente[]; mouvements: MouvementStock[] }> {
-    const d = new Date(year, month - 1);
-    const tickets: Ticket[] = [], lignes: LigneVente[] = [], mouvements: MouvementStock[] = [];
-    await this.chargerEnArrierePlan(sheetMonth('SM_TICKETS', d), H.tickets, r => tickets.push(...this.parse<Ticket>(r, H.tickets)));
-    await this.chargerEnArrierePlan(sheetMonth('SM_LIGNES', d), H.lignes, r => lignes.push(...this.parse<LigneVente>(r, H.lignes)));
-    await this.chargerEnArrierePlan(sheetMonth('SM_MOUVEMENTS', d), H.mouvements, r => mouvements.push(...this.parse<MouvementStock>(r, H.mouvements)));
-    return { tickets, lignes, mouvements };
-  }
-
-    // Lecture unique de SM_APPROS (à la première ouverture d'une fiche article)
+  // ── Lectures à la demande (une seule fois par session) ─────────
   async chargerAppros(): Promise<void> {
     if (this.approsCharges) return;
     const tous: Approvisionnement[] = [];
@@ -143,13 +140,59 @@ export class DataService {
     this.approsCharges = true;
   }
 
-  // Mouvements d'un mois passé (uniquement à la demande)
+  async chargerInventaires(): Promise<void> {
+    if (this.inventairesCharges) return;
+    const tous: any[] = [];
+    await this.chargerEnArrierePlan(SHEET.inventaires, H.inventaires, rows => tous.push(...this.parse<any>(rows, H.inventaires)));
+    this.cache.mergeInventaires(tous.map(r => ({
+      id: r.id, date: r.date, statut: (r.statut || 'VALIDE') as StatutInventaire, id_utilisateur: r.id_utilisateur,
+      lignes: decodeLignes(r.lignes).map(l => ({
+        code_article: l['code'], stock_theorique: +l['theo'] || 0, stock_compte: +l['compte'] || 0,
+      })),
+    })));
+    this.inventairesCharges = true;
+  }
+
+  // Un mois précis (historique) ; `parts` limite les feuilles lues
+  async loadMonth(year: number, month: number, parts: Partie[] = ['tickets', 'lignes', 'mouvements']):
+    Promise<{ tickets: Ticket[]; lignes: LigneVente[]; mouvements: MouvementStock[] }> {
+    const d = new Date(year, month - 1);
+    const tickets: Ticket[] = [], lignes: LigneVente[] = [], mouvements: MouvementStock[] = [];
+    if (parts.includes('tickets')) await this.chargerEnArrierePlan(sheetMonth('SM_TICKETS', d), H.tickets, r => tickets.push(...this.parse<Ticket>(r, H.tickets)));
+    if (parts.includes('lignes')) await this.chargerEnArrierePlan(sheetMonth('SM_LIGNES', d), H.lignes, r => lignes.push(...this.parse<LigneVente>(r, H.lignes)));
+    if (parts.includes('mouvements')) await this.chargerEnArrierePlan(sheetMonth('SM_MOUVEMENTS', d), H.mouvements, r => mouvements.push(...this.parse<MouvementStock>(r, H.mouvements)));
+    return { tickets, lignes, mouvements };
+  }
+
   async loadMouvementsMois(year: number, month: number): Promise<MouvementStock[]> {
     const res: MouvementStock[] = [];
     await this.chargerEnArrierePlan(sheetMonth('SM_MOUVEMENTS', new Date(year, month - 1)), H.mouvements,
       rows => res.push(...this.parse<MouvementStock>(rows, H.mouvements)));
     return res.map(m => ({ ...m, quantite: +m.quantite }));
   }
+
+  async loadAuditMois(year: number, month: number): Promise<AuditEntry[]> {
+    const res: AuditEntry[] = [];
+    await this.chargerEnArrierePlan(sheetMonth('SM_AUDIT', new Date(year, month - 1)), H.audit,
+      rows => res.push(...this.parse<AuditEntry>(rows, H.audit)));
+    return res;
+  }
+
+  // ── Audit ──────────────────────────────────────────────────────
+  // Journal des actions qui ne laissent pas de trace ailleurs (ventes, appros, inventaires et
+  // corrections sont déjà tracés par leur propre enregistrement, avec l'utilisateur).
+  journaliser(action: ActionAudit, entite: string, cle = '', detail = '', idUser?: string): void {
+    const id_utilisateur = idUser ?? this.injector.get(AuthService).user()?.id ?? '';
+    if (!id_utilisateur) return;
+    const e: AuditEntry = {
+      id: `AU-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: new Date().toISOString(), id_utilisateur, action, entite, cle, detail: detail.slice(0, 200),
+    };
+    this.garantirMois();
+    this.cache.addAudit(e);
+    this.queue.enqueue({ sheetName: sheetMonth('SM_AUDIT'), rowData: this.toRow(e, H.audit) }, 'addRow');
+  }
+
   // ── Articles ───────────────────────────────────────────────────
   async addArticle(a: Article): Promise<void> {
     this.cache.upsertArticle(a);
@@ -166,10 +209,11 @@ export class DataService {
   }
 
   async deleteArticle(code: string): Promise<void> {
+    const nom = this.cache.getArticles().find(a => a.code_article === code)?.nom ?? '';
     this.cache.removeArticle(code);
     const row = await this.sheets.findRowById(SHEET.articles, code);
-    if (row === -1) return;
-    this.queue.enqueue({ sheetName: SHEET.articles, rowIndex: row - 1 }, 'deleteRow');
+    if (row !== -1) this.queue.enqueue({ sheetName: SHEET.articles, rowIndex: row - 1 }, 'deleteRow');
+    this.journaliser('ARTICLE_SUPPRIME', 'ARTICLE', code, nom);
   }
 
   creerArticle(a: Article, conds: Conditionnement[], idUser: string, appro?: Approvisionnement): void {
@@ -177,11 +221,13 @@ export class DataService {
     this.queue.enqueue({ sheetName: SHEET.articles, rowData: this.toRow(a, H.articles) }, 'addRow');
     this.saveConditionnements(conds);
     if (appro) this.enregistrerAppro(appro);
+    this.journaliser('ARTICLE_CREE', 'ARTICLE', a.code_article, a.nom, idUser || undefined);
   }
 
   async modifierArticle(a: Article, conds: Conditionnement[]): Promise<void> {
     await this.updateArticle(a);
     this.saveConditionnements(conds);
+    this.journaliser('ARTICLE_MODIFIE', 'ARTICLE', a.code_article, a.nom);
   }
 
   // ── Conditionnements ───────────────────────────────────────────
@@ -205,6 +251,25 @@ export class DataService {
   addFournisseur(f: Fournisseur): void {
     this.cache.upsertFournisseur(f);
     this.queue.enqueue({ sheetName: SHEET.fournisseurs, rowData: this.toRow(f, H.fournisseurs) }, 'addRow');
+    this.journaliser('FOURNISSEUR_CREE', 'FOURNISSEUR', f.id, f.nom);
+  }
+
+  // Lecture réseau d'abord, puis modification : en cas d'erreur réseau, rien n'est modifié
+  async updateFournisseur(f: Fournisseur): Promise<void> {
+    const row = await this.sheets.findRowById(SHEET.fournisseurs, f.id);
+    this.cache.upsertFournisseur(f);
+    const rowData = this.toRow(f, H.fournisseurs);
+    if (row === -1) this.queue.enqueue({ sheetName: SHEET.fournisseurs, rowData }, 'addRow');
+    else this.queue.enqueue({ sheetName: SHEET.fournisseurs, row, col: 1, values: rowData }, 'updateRow');
+    this.journaliser('FOURNISSEUR_MODIFIE', 'FOURNISSEUR', f.id, f.nom);
+  }
+
+  async deleteFournisseur(id: string): Promise<void> {
+    const nom = this.cache.getFournisseurs().find(f => f.id === id)?.nom ?? '';
+    const row = await this.sheets.findRowById(SHEET.fournisseurs, id);
+    this.cache.removeFournisseur(id);
+    if (row !== -1) this.queue.enqueue({ sheetName: SHEET.fournisseurs, rowIndex: row - 1 }, 'deleteRow');
+    this.journaliser('FOURNISSEUR_SUPPRIME', 'FOURNISSEUR', id, nom);
   }
 
   // ── Stock ──────────────────────────────────────────────────────
@@ -230,7 +295,7 @@ export class DataService {
   async ajusterStock(code: string, delta: number, motif: string, idUser: string, reference: string): Promise<void> {
     const art = this.cache.getArticles().find(a => a.code_article === code);
     if (!art) throw new Error(`Article introuvable : ${code}`);
-    const nouveau = +art.stock_actuel + delta;
+    const nouveau = Math.round((+art.stock_actuel + delta) * 1000) / 1000;
     if (nouveau < 0) throw new Error(`Stock négatif impossible : ${art.nom}`);
     await this.updateArticle({ ...art, stock_actuel: nouveau });
     this.addMouvement({
@@ -239,12 +304,12 @@ export class DataService {
     });
   }
 
+  // L'encodage est fait AVANT toute écriture : trop de lignes = erreur sans aucune modification
   enregistrerInventaire(inv: Inventaire): void {
-    const ligne = {
-      ...inv,
-      lignes: encodeLignes(inv.lignes.map(l => ({ code: l.code_article, theo: l.stock_theorique, compte: l.stock_compte }))),
-    };
-    this.queue.enqueue({ sheetName: SHEET.inventaires, rowData: this.toRow(ligne, H.inventaires) }, 'addRow');
+    const lignes = encodeLignes(inv.lignes.map(l => ({ code: l.code_article, theo: l.stock_theorique, compte: l.stock_compte })));
+    this.garantirMois();
+    this.cache.addInventaire(inv);
+    this.queue.enqueue({ sheetName: SHEET.inventaires, rowData: this.toRow({ ...inv, lignes }, H.inventaires) }, 'addRow');
   }
 
   private enregistrerAppro(p: Approvisionnement): void {
@@ -258,10 +323,12 @@ export class DataService {
 
   // ── Ventes ─────────────────────────────────────────────────────
   addLignes(l: LigneVente): void {
+    this.garantirMois();
     this.cache.addLignes([l]);
     this.queue.enqueue({ sheetName: sheetMonth('SM_LIGNES'), rowData: this.toRow(l, H.lignes) }, 'addRow');
   }
   addTicket(t: Ticket): void {
+    this.garantirMois();
     this.cache.addTicket(t);
     this.queue.enqueue({ sheetName: sheetMonth('SM_TICKETS'), rowData: this.toRow(t, H.tickets) }, 'addRow');
   }
@@ -279,15 +346,18 @@ export class DataService {
     }
     for (const [code, q] of sortie) {
       const art = this.cache.getArticles().find(a => a.code_article === code)!;
-      if (+art.stock_actuel < q) throw new Error(`Stock insuffisant : ${art.nom} (${art.stock_actuel} disponible)`);
+      if (+art.stock_actuel + 1e-9 < q) throw new Error(`Stock insuffisant : ${art.nom} (${art.stock_actuel} disponible)`);
     }
+
+    // Nouveau mois : les feuilles doivent exister avant l'envoi (sans bloquer une vente hors-ligne)
+    await this.assurerMois().catch(() => { /* réessayé à la prochaine écriture */ });
 
     // 2. Commit : un seul décrément par article, même s'il est sur plusieurs lignes
     this.addTicket(ticket);
     lignes.forEach(l => this.addLignes(l));
     await Promise.all([...sortie].map(([code, q]) => {
       const art = this.cache.getArticles().find(a => a.code_article === code)!;
-      return this.updateArticle({ ...art, stock_actuel: +art.stock_actuel - q });
+      return this.updateArticle({ ...art, stock_actuel: Math.max(0, Math.round((+art.stock_actuel - q) * 1000) / 1000) });
     }));
     lignes.forEach((l, i) => this.addMouvement({
       id: `MV-${Date.now()}-${i}-${l.code_article}`, code_article: l.code_article,
@@ -296,26 +366,34 @@ export class DataService {
     }));
   }
 
-  // ── Users ──────────────────────────────────────────────────────
+  // ── Utilisateurs ───────────────────────────────────────────────
   addUser(u: AppUser): void {
-    this.cache.upsertUser(u);
-    this.queue.enqueue({ sheetName: SHEET.users, rowData: this.toRow(u, H.users) }, 'addRow');
+    this.ecrireUser(u);
+    this.journaliser('UTILISATEUR_CREE', 'UTILISATEUR', u.id, `${u.nom} (${u.role})`);
   }
   updateUser(u: AppUser): void {
     this.cache.upsertUser(u);
     this.sheets.findRowById(SHEET.users, u.id).then(row => {
-      if (row === -1) return this.addUser(u);
+      if (row === -1) return this.ecrireUser(u);
       this.queue.enqueue({ sheetName: SHEET.users, row, col: 1, values: this.toRow(u, H.users) }, 'updateRow');
     });
+    this.journaliser('UTILISATEUR_MODIFIE', 'UTILISATEUR', u.id, `${u.nom} (${u.role})`);
   }
   deleteUser(id: string): void {
+    const nom = this.cache.getUsers().find(u => u.id === id)?.nom ?? '';
     this.cache.removeUser(id);
     this.sheets.findRowById(SHEET.users, id).then(row => {
       if (row === -1) return;
       this.queue.enqueue({ sheetName: SHEET.users, rowIndex: row - 1 }, 'deleteRow');
     });
+    this.journaliser('UTILISATEUR_SUPPRIME', 'UTILISATEUR', id, nom);
   }
   getUsers(): AppUser[] { return this.cache.getUsers(); }
+
+  private ecrireUser(u: AppUser): void {
+    this.cache.upsertUser(u);
+    this.queue.enqueue({ sheetName: SHEET.users, rowData: this.toRow(u, H.users) }, 'addRow');
+  }
 
   // ── Helpers privés ─────────────────────────────────────────────
   private async ensureAdminTest(): Promise<void> {
@@ -325,6 +403,7 @@ export class DataService {
   }
 
   private addMouvement(m: MouvementStock): void {
+    this.garantirMois();
     this.cache.addMouvement(m);
     this.queue.enqueue({ sheetName: sheetMonth('SM_MOUVEMENTS'), rowData: this.toRow(m, H.mouvements) }, 'addRow');
   }
@@ -342,6 +421,27 @@ export class DataService {
     });
   }
 
+  // Feuilles du mois : créées au démarrage, puis à la première écriture d'un nouveau mois
+  private creerFeuillesMois(): Promise<unknown> {
+    return Promise.all([
+      this.sheets.createSheet({ sheetName: sheetMonth('SM_TICKETS'), headers: [...H.tickets] }),
+      this.sheets.createSheet({ sheetName: sheetMonth('SM_LIGNES'), headers: [...H.lignes] }),
+      this.sheets.createSheet({ sheetName: sheetMonth('SM_MOUVEMENTS'), headers: [...H.mouvements] }),
+      this.sheets.createSheet({ sheetName: sheetMonth('SM_AUDIT'), headers: [...H.audit] }),
+    ]);
+  }
+
+  private async assurerMois(): Promise<void> {
+    const m = sheetMonth('X');
+    if (m === this.moisAssure) return;
+    this.moisAssure = m;
+    try { await this.creerFeuillesMois(); }
+    catch (e) { this.moisAssure = ''; throw e; }       // réessayé à la prochaine écriture
+  }
+  private garantirMois(): void {
+    this.assurerMois().catch(e => console.warn('Feuilles du mois :', e));
+  }
+
   async ensureSheets(): Promise<void> {
     await Promise.all([
       this.sheets.createSheet({ sheetName: SHEET.articles, headers: [...H.articles] }),
@@ -350,14 +450,13 @@ export class DataService {
       this.sheets.createSheet({ sheetName: SHEET.fournisseurs, headers: [...H.fournisseurs] }),
       this.sheets.createSheet({ sheetName: SHEET.appros, headers: [...H.appros] }),
       this.sheets.createSheet({ sheetName: SHEET.inventaires, headers: [...H.inventaires] }),
-      this.sheets.createSheet({ sheetName: sheetMonth('SM_TICKETS'), headers: [...H.tickets] }),
-      this.sheets.createSheet({ sheetName: sheetMonth('SM_LIGNES'), headers: [...H.lignes] }),
-      this.sheets.createSheet({ sheetName: sheetMonth('SM_MOUVEMENTS'), headers: [...H.mouvements] }),
+      this.creerFeuillesMois(),
     ]);
   }
 
   invalidateCache(): void {
-    this.cache.invalidateAll();
     this.approsCharges = false;
+    this.inventairesCharges = false;
+    this.cache.invalidateAll();
   }
 }

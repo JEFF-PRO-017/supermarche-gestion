@@ -1,8 +1,9 @@
-// fournisseur-modal.component.ts — création d'un fournisseur (réutilisable)
+// fournisseur-modal.component.ts — création / modification d'un fournisseur (réutilisable)
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { StockService } from '../../../core/services/stock.service';
+import { Fournisseur } from '../../../core/models/supermarche.models';
 
 @Component({
   selector: 'app-fournisseur-modal',
@@ -13,32 +14,35 @@ import { StockService } from '../../../core/services/stock.service';
       <div class="modal-dialog" style="max-width:460px">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title fw-semibold"><i class="fa-solid fa-truck me-2 text-success"></i>Nouveau fournisseur</h5>
+            <h5 class="modal-title fw-semibold">
+              <i class="fa-solid fa-truck me-2 text-success"></i>{{ edition ? 'Modifier le fournisseur' : 'Nouveau fournisseur' }}
+            </h5>
             <button type="button" class="btn-close" (click)="closeModal()"></button>
           </div>
           <div class="modal-body" [formGroup]="form">
-            <p class="small text-muted">Seul le nom est obligatoire. Le fournisseur sera ensuite proposé dans tous les approvisionnements.</p>
+            <p class="small text-muted">Seul le nom est obligatoire. Le fournisseur est proposé dans tous les approvisionnements.</p>
             @if (erreur()) { <div class="alert alert-danger py-2 small">{{ erreur() }}</div> }
             <div class="mb-2">
               <label class="form-label small fw-semibold">Nom *</label>
-              <input class="form-control form-control-sm" formControlName="nom" maxlength="60"
+              <input class="form-control form-control-lg" formControlName="nom" maxlength="60"
                      [class.is-invalid]="form.get('nom')?.invalid && form.get('nom')?.touched" />
             </div>
             <div class="mb-2">
               <label class="form-label small fw-semibold">Téléphone</label>
-              <input class="form-control form-control-sm" formControlName="telephone" placeholder="+237 6XX XX XX XX"
+              <input class="form-control form-control-lg" formControlName="telephone" placeholder="+237 6XX XX XX XX" inputmode="tel"
                      [class.is-invalid]="form.get('telephone')?.invalid" />
               @if (form.get('telephone')?.invalid) { <div class="form-text text-danger">Numéro invalide.</div> }
             </div>
             <div>
               <label class="form-label small fw-semibold">Adresse</label>
-              <input class="form-control form-control-sm" formControlName="adresse" />
+              <input class="form-control form-control-lg" formControlName="adresse" />
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn btn-secondary" (click)="closeModal()">Annuler</button>
-            <button class="btn btn-success" (click)="creer()">
-              <i class="fa-solid fa-check me-1"></i>Créer
+            <button class="btn btn-secondary btn-lg" (click)="closeModal()">Annuler</button>
+            <button class="btn btn-success btn-lg" [disabled]="saving()" (click)="enregistrer()">
+              @if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+              <i class="fa-solid fa-check me-1"></i>{{ edition ? 'Mettre à jour' : 'Créer' }}
             </button>
           </div>
         </div>
@@ -47,12 +51,13 @@ import { StockService } from '../../../core/services/stock.service';
   `,
 })
 export class FournisseurModalComponent implements OnInit {
-  @Input() data?: { nom?: string };
+  @Input() data?: { nom?: string; fournisseur?: Fournisseur };
   @Input() closeModal!: (result?: any) => void;
 
   private stock = inject(StockService);
   private fb = inject(FormBuilder);
   erreur = signal('');
+  saving = signal(false);
 
   form = this.fb.group({
     nom: ['', [Validators.required, Validators.maxLength(60)]],
@@ -60,16 +65,28 @@ export class FournisseurModalComponent implements OnInit {
     adresse: [''],
   });
 
-  ngOnInit() { if (this.data?.nom) this.form.patchValue({ nom: this.data.nom }); }
+  get edition(): boolean { return !!this.data?.fournisseur; }
 
-  creer(): void {
+  ngOnInit(): void {
+    const f = this.data?.fournisseur;
+    if (f) this.form.patchValue({ nom: f.nom, telephone: f.telephone ?? '', adresse: f.adresse ?? '' });
+    else if (this.data?.nom) this.form.patchValue({ nom: this.data.nom });
+  }
+
+  async enregistrer(): Promise<void> {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    this.saving.set(true);
+    this.erreur.set('');
     try {
       const v = this.form.getRawValue();
-      const f = this.stock.creerFournisseur(v.nom!, v.telephone || undefined, v.adresse || undefined);
-      this.closeModal(f);          // renvoie le fournisseur créé au modal appelant
+      const f = this.data?.fournisseur;
+      const res = f
+        ? await this.stock.modifierFournisseur({ ...f, nom: v.nom!, telephone: v.telephone || undefined, adresse: v.adresse || undefined })
+        : this.stock.creerFournisseur(v.nom!, v.telephone || undefined, v.adresse || undefined);
+      this.closeModal(res);            // renvoie le fournisseur au modal appelant (ex. approvisionnement)
     } catch (e: any) {
       this.erreur.set(e?.message ?? 'Erreur.');
+      this.saving.set(false);
     }
   }
 }

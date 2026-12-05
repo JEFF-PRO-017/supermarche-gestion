@@ -172,3 +172,19 @@ export interface Inventaire {
   id_utilisateur?: string;
   lignes: LigneInventaire[];   // stocké en une cellule (lignes.codec)
 }
+export type ActionAudit =
+  | 'CONNEXION' | 'DECONNEXION'
+  | 'ARTICLE_CREE' | 'ARTICLE_MODIFIE' | 'ARTICLE_SUPPRIME'
+  | 'CONDITIONNEMENT_CREE'
+  | 'FOURNISSEUR_CREE' | 'FOURNISSEUR_MODIFIE' | 'FOURNISSEUR_SUPPRIME'
+  | 'UTILISATEUR_CREE' | 'UTILISATEUR_MODIFIE' | 'UTILISATEUR_SUPPRIME';
+
+export interface AuditEntry {
+  id: string;
+  date: string;               // ISO
+  id_utilisateur: string;
+  action: ActionAudit;
+  entite: string;
+  cle?: string;
+  detail?: string;
+}

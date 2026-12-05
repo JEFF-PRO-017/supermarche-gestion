@@ -77,6 +77,7 @@ export class ConditionnementService {
     const c = modele(nom.trim(), facteur, 'VENTE');
     aCreer.push(c);
     this.data.saveConditionnements(aCreer);
+    this.data.journaliser('CONDITIONNEMENT_CREE', 'CONDITIONNEMENT', c.id, `${c.nom} ×${c.facteur_conversion} · ${art.nom}`);
     return c;
   }
 }
