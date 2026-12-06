@@ -121,10 +121,11 @@ export class DataService {
     this.cache.setFournisseurs(tous);
   }
 
-  private async chargerUsers(): Promise<void> {
+  async chargerUsers(): Promise<AppUser[]> {
     const tous: AppUser[] = [];
     await this.chargerEnArrierePlan(SHEET.users, H.users, rows => tous.push(...this.parse<AppUser>(rows, H.users)));
     this.cache.setUsers(tous);
+    return tous;
   }
 
   // ── Lectures à la demande (une seule fois par session) ─────────

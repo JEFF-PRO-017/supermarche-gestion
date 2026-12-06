@@ -47,7 +47,7 @@ export class AuthService {
   // ── Connexion ──────────────────────────────────────────────────
   async login(username: string, password: string): Promise<boolean> {
     try {
-      const u = this.$data.getUsers().find(x => x.username === username);
+      const u = await this.$data.chargerUsers().then(users => users.find(user => user.username === username));
       if (u) {
         const ok = await compare(password, u.mot_de_passe);
         if (ok) {
