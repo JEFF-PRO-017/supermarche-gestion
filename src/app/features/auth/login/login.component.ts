@@ -49,7 +49,7 @@ export class LoginComponent {
       );
 
       if (succes) {
-        await this.router.navigate(['/caisse']);
+        await this.router.navigate(['/catalogue']);
       } else {
         this.erreur.set(true);
       }

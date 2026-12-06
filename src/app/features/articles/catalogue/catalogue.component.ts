@@ -204,7 +204,8 @@ export class CatalogueComponent {
 
   niveauAlerte(a: Article): 'CRITIQUE' | 'FAIBLE' | null {
     return this.niveaux().get(a.code_article) ?? null;
-  }inventorier(a: Article) { this.modal.open(InventaireArticleModalComponent, { code_article: a.code_article }); }
+  }
+  inventorier(a: Article) { this.modal.open(InventaireArticleModalComponent, { code_article: a.code_article }); }
 
 
   articlesFiltres = computed(() => {
