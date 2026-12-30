@@ -25,6 +25,7 @@ export class LoginComponent {
 
   username = '';
   password = '';
+  messageErreur = 'Nom d\'utilisateur ou mot de passe incorrect.';
 
   erreur = signal(false);
   chargement = signal(false);
@@ -43,21 +44,21 @@ export class LoginComponent {
 
     try {
 
-      const succes = await this.auth.login(
+      const rep = await this.auth.login(
         this.username.trim(),
         this.password
       );
 
-      if (succes) {
+      if (rep.success) {
         await this.router.navigate(['/catalogue']);
       } else {
         this.erreur.set(true);
+        this.messageErreur = rep.message || 'Une erreur est survenue lors de la connexion.';
       }
 
-    } catch (error) {
-
+    } catch (error: any) {
+      this.messageErreur = error.message || 'Une erreur est survenue lors de la connexion.';
       this.erreur.set(true);
-
     } finally {
 
       this.chargement.set(false);

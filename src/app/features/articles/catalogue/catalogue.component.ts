@@ -211,13 +211,16 @@ export class CatalogueComponent {
   articlesFiltres = computed(() => {
     const { search, select } = this.filter();
     const q = search.toLowerCase();
-    return this.cache.getArticles().filter(a => {
+    const articles = this.cache.getArticles().filter(a => {
       const matchQ = !q || a.nom.toLowerCase().includes(q) || a.code_article.toLowerCase().includes(q);
       const matchS = !select
         || (select === 'alerte' && !!this.niveauAlerte(a))
         || (select === 'ok' && !this.niveauAlerte(a));
       return matchQ && matchS;
     });
+    //tri audre decroissant par stock_actuel
+    // articles.sort((a, b) => b.stock_actuel - a.stock_actuel);
+    return articles;
   });
 
   articlesPagines = computed(() => {

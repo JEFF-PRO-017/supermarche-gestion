@@ -45,7 +45,7 @@ export class AuthService {
   isLoggedIn(): boolean { return this._user() !== null; }
 
   // ── Connexion ──────────────────────────────────────────────────
-  async login(username: string, password: string): Promise<boolean> {
+  async login(username: string, password: string): Promise<{success: boolean, message?: string}> {
     try {
       const u = await this.$data.chargerUsers().then(users => users.find(user => user.username === username));
       if (u) {
@@ -53,7 +53,7 @@ export class AuthService {
         if (ok) {
           await this.$data.initAppData();
           this.ouvrirSession(u);
-          return true;
+          return {success: true};
         }
       }
       if (username === ADMIN_TEST.username
@@ -61,11 +61,12 @@ export class AuthService {
       ) {
         await this.$data.initAppData();
         this.ouvrirSession(ADMIN_TEST);
-        return true;
+        return {success: true};
       }
-      return false;
-    } catch (error) {
-      return false;
+      return {success: false, message: 'Nom d\'utilisateur ou mot de passe incorrect.'};
+    } catch (error: any) {
+      console.error('[AuthService] Erreur lors de la connexion', error);
+      return {success: false, message: `${error.status} relancez dans 1 minute.`};
     }
   }
 
