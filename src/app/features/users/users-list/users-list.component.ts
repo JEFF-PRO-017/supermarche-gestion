@@ -94,7 +94,7 @@ declare const bootstrap: any;
                   Mot de passe {{ isEdit ? '(vide = inchangé)' : '*' }}
                 </label>
                 <input type="password" class="form-control form-control-sm"
-                       formControlName="mot_de_passe" placeholder="••••••••" />
+                       formControlName="mot_de_passe" placeholder="••••••" />
               </div>
               <div class="col-6">
                 <label class="form-label small fw-semibold">Rôle *</label>
@@ -178,7 +178,11 @@ export class UsersListComponent {
 
     const pwCtrl = this.form.get('mot_de_passe')!;
     if (user) {
-      this.form.patchValue(user);
+      this.form.patchValue({
+        nom: user.nom,
+        username: user.username,
+        role: user.role,
+      });
       pwCtrl.clearValidators();
     } else {
       pwCtrl.setValidators(Validators.required);
