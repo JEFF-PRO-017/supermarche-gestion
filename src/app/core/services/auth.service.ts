@@ -66,7 +66,7 @@ export class AuthService {
       return {success: false, message: 'Nom d\'utilisateur ou mot de passe incorrect.'};
     } catch (error: any) {
       console.error('[AuthService] Erreur lors de la connexion', error);
-      return {success: false, message: `${error.status} relancez dans 1 minute.`};
+      return {success: false, message: `${error.statusText} relancez dans 1 minute.`};
     }
   }
 
