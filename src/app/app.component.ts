@@ -22,7 +22,6 @@ import { ModalService } from '@shared/components/modal.service';
 import { ConfirmModalComponent } from './shared/components/confirm-modal/confirm-modal.component';
 
 import { environment } from '../environments/environment';
-import { PullToRefreshService } from '@core/services/pull-to-refresh';
 
 @Component({
   selector: 'app-root',
@@ -46,7 +45,6 @@ export class AppComponent implements OnInit {
   private data = inject(DataService);
   private queue = inject(SheetsQueueServiceService);
   private modal = inject(ModalService);
-  readonly pullRefresh = inject(PullToRefreshService);
 
   // Informations de l'application
   app_name = environment.app_name;
@@ -58,10 +56,9 @@ export class AppComponent implements OnInit {
   menuPlusOuvert = signal(false);
 
   ngOnInit(): void {
-
     // Vérifier la connexion Internet au démarrage
     this.online.set(navigator.onLine);
-
+    this.recharger();
   }
 
   // Détecter le retour de la connexion Internet
@@ -183,29 +180,4 @@ export class AppComponent implements OnInit {
     }
 
   }
-
-  // Actualisation déclenchée par le geste Pull-to-Refresh
-// Actualisation déclenchée par le geste Pull-to-Refresh
-async actualiserDonnees(): Promise<void> {
-
-  try {
-
-    await this.recharger();
-
-  } finally {
-
-    this.pullRefresh.finishRefresh();
-
-  }
-
-}
-  // Terminer le geste et lancer l'actualisation si nécessaire
-terminerGesteActualisation(): void {
-
-  this.pullRefresh.onTouchEnd(() => {
-    this.actualiserDonnees();
-  });
-
-}
-
 }

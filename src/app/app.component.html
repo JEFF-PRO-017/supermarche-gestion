@@ -60,15 +60,6 @@
 </nav>
 
 <!-- CONTENU PRINCIPAL AVEC PULL-TO-REFRESH -->
-
-<div class="app-refresh-container" (touchstart)="pullRefresh.onTouchStart($event)"
-  (touchmove)="pullRefresh.onTouchMove($event)" (touchend)="terminerGesteActualisation()"
-  (touchcancel)="pullRefresh.resetGesture()">
-  <main class="container-fluid container-md py-3 px-3 app-main">
-    <router-outlet />
-  </main>
-</div>
-
 <!-- NAVIGATION BASSE -->
 <nav class="bottom-navigation">
 
