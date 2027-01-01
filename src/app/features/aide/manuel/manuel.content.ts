@@ -107,6 +107,7 @@ export const GROUPES: Groupe[] = [
             ['Supprimer un article ou un fournisseur', '—', '—', '✓'],
             ["Voir les prix d'achat, marges et bénéfices", '—', '—', '✓'],
             ["Gérer les comptes et consulter le journal d'activité", '—', '—', '✓'],
+            ['Annuler un ticket (retour en stock)', '—', '✓', '✓'],
           ]),
           info("Les droits sont contrôlés par l'application. Si un écran ou un bouton n'apparaît pas, demandez à l'administrateur."),
         ],
@@ -538,6 +539,19 @@ export const GROUPES: Groupe[] = [
           h('Exporter'),
           p("Le bouton **Exporter** produit un fichier CSV de l'onglet affiché, avec les filtres appliqués. Il s'ouvre directement dans Excel."),
           info("Une vente de 2 packs de 6 compte pour 12 unités dans « Par article » ; le détail du conditionnement figure sur le ticket."),
+          h('Annuler un ticket (gérant et administrateur)'),
+          steps([
+            "Dans l'onglet **Par ticket**, touchez l'icône **interdit** de la ligne du ticket.",
+            "Contrôlez le récapitulatif : articles et quantités qui reviennent en stock.",
+            "Choisissez ou saisissez le **motif**, puis touchez **Confirmer l'annulation**.",
+          ]),
+          list([
+            "Le ticket reste consultable : il est marqué **Annulé**, sort du chiffre d'affaires et des statistiques, et son reçu porte la mention « TICKET ANNULÉ ». Le filtre **Annulés** les isole.",
+            "Chaque article revient en stock (mouvement de type Correction, référence = n° du ticket).",
+            "Un ticket ne peut être annulé **qu'une seule fois**.",
+          ]),
+          warn("L'application ne gère pas la caisse d'argent : remboursez le client séparément. Une connexion Internet est nécessaire pour annuler."),
+
         ],
       },
     ],

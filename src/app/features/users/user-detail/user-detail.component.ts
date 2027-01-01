@@ -216,9 +216,10 @@ export class UserDetailComponent implements OnInit {
 
     for (const t of src.tickets) {
       if (t.id_caissier !== uid) continue;
-      out.push({ id: 'T' + t.id_ticket, date: t.date_heure, type: 'VENTE', libelle: 'Vente',
+      const annule = this.cache.estAnnule(t.id_ticket);
+      out.push({ id: 'T' + t.id_ticket, date: t.date_heure, type: 'VENTE', libelle: annule ? 'Vente annulée' : 'Vente',
         detail: `${t.type_vente === 'GROSSISTE' ? 'Grossiste' : 'Détail'} · ${(+t.montant_total).toLocaleString('fr-FR')} F`,
-        ref: t.id_ticket, montant: +t.montant_total });
+        ref: t.id_ticket, montant: annule ? 0 : +t.montant_total });
     }
     for (const p of this.cache.getAppros()) {
       if (p.id_utilisateur !== uid || p.statut === 'ANNULE' || moisCle(p.date) !== cle) continue;
@@ -255,8 +256,7 @@ export class UserDetailComponent implements OnInit {
 
   synthese = computed(() => {
     const ev = this.evenements();
-    const ventes = ev.filter(e => e.type === 'VENTE');
-    return {
+    const ventes = ev.filter(e => e.type === 'VENTE' && e.libelle === 'Vente');    return {
       ventes: ventes.length,
       ca: ventes.reduce((s, e) => s + (e.montant ?? 0), 0),
       stock: ev.filter(e => e.type === 'STOCK').length,

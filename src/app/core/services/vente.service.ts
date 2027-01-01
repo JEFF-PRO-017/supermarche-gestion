@@ -80,4 +80,11 @@ export class VenteService {
     await this.data.enregistrerVente(ticket, lignes);
     return ticket;
   }
+    /** Annulation d'un ticket avec retour en stock : gérant et administrateur uniquement. */
+  async annuler(ticket: Ticket, lignes: LigneVente[], motif: string) {
+    const user = this.auth.user();
+    if (!user || !this.auth.isGerant()) throw new Error('Action réservée au gérant ou à l’administrateur.');
+    if (motif.trim().length < 3) throw new Error("Indiquez le motif de l'annulation (3 caractères minimum).");
+    return this.data.annulerTicket(ticket, lignes, motif, user.id);
+  }
 }

@@ -188,3 +188,12 @@ export interface AuditEntry {
   cle?: string;
   detail?: string;
 }
+
+export interface Annulation {
+  id: string;              // AN-<horodatage>
+  date: string;            // ISO
+  id_ticket: string;
+  id_utilisateur: string;
+  motif: string;
+  montant: number;         // montant du ticket annulé
+}

@@ -5,7 +5,8 @@ import { SheetsQueueServiceService } from './sheets-queue.service';
 import { GoogleSheetsService } from './@google-sheets/google-sheets.service';
 import {
   Article, AppUser, Ticket, LigneVente, MouvementStock, Conditionnement, Fournisseur,
-  Approvisionnement, Inventaire, StatutInventaire, AuditEntry, ActionAudit
+  Approvisionnement, Inventaire, StatutInventaire, AuditEntry, ActionAudit,
+  Annulation
 } from '../models/supermarche.models';
 import { ADMIN_TEST, AuthService } from './auth.service';
 import { decodeLignes, encodeLignes } from './lignes.codec';
@@ -17,6 +18,7 @@ export const SHEET = {
   fournisseurs: 'SM_FOURNISSEURS',
   appros: 'SM_APPROS',
   inventaires: 'SM_INVENTAIRES',
+  annulations: 'SM_ANNULATIONS',
 } as const;
 
 export function sheetMonth(prefix: string, date = new Date()): string {
@@ -35,6 +37,7 @@ export const H = {
   appros: ['id', 'date', 'reference', 'fournisseur_id', 'code_article', 'conditionnement_id', 'quantite', 'quantite_initiale', 'prix_achat_unitaire', 'montant_total', 'numero_lot', 'date_peremption', 'statut', 'id_utilisateur'],
   inventaires: ['id', 'date', 'statut', 'id_utilisateur', 'lignes'],
   audit: ['id', 'date', 'id_utilisateur', 'action', 'entite', 'cle', 'detail'],
+  annulations: ['id', 'date', 'id_ticket', 'id_utilisateur', 'motif', 'montant'],
 } as const;
 
 const BLOC = 100;
@@ -69,6 +72,7 @@ export class DataService {
     this.chargerMois(sheetMonth('SM_LIGNES'), H.lignes, l => this.cache.setLignes(l));
     this.chargerMois(sheetMonth('SM_MOUVEMENTS'), H.mouvements,
       l => this.cache.setMouvements(l.map((m: any) => ({ ...m, quantite: +m.quantite }))));
+    this.chargerAnnulations().catch(e => console.warn('Annulations :', e));
   }
 
   private async chargerMois(feuille: string, headers: readonly string[], setter: (l: any[]) => void): Promise<void> {
@@ -126,6 +130,69 @@ export class DataService {
     await this.chargerEnArrierePlan(SHEET.users, H.users, rows => tous.push(...this.parse<AppUser>(rows, H.users)));
     this.cache.setUsers(tous);
     return tous;
+  }
+  private annulationsEnCours = new Set<string>();
+
+  private async chargerAnnulations(): Promise<void> {
+    const tous: Annulation[] = [];
+    await this.chargerEnArrierePlan(SHEET.annulations, H.annulations, rows => tous.push(...this.parse<Annulation>(rows, H.annulations)));
+    this.cache.mergeAnnulations(tous.map(a => ({ ...a, montant: +a.montant || 0 })));
+  }
+
+  /**
+   * Annule un ticket : l'annulation est consignée (ticket et lignes ne sont jamais modifiés), puis les
+   * quantités vendues retournent en stock (un mouvement CORRECTION par article, référence = n° du ticket).
+   * L'annulation est enregistrée AVANT les retours : un ticket ne peut jamais être annulé deux fois.
+   */
+  async annulerTicket(ticket: Ticket, lignes: LigneVente[], motif: string, idUser: string):
+    Promise<{ annulation: Annulation; retours: number; echecs: string[] }> {
+    const id = ticket.id_ticket;
+    if (this.cache.estAnnule(id)) throw new Error('Ce ticket est déjà annulé.');
+    if (this.annulationsEnCours.has(id)) throw new Error('Annulation déjà en cours pour ce ticket.');
+    if (!lignes.length || lignes.some(l => l.id_ticket !== id))
+      throw new Error('Lignes du ticket introuvables : annulation impossible.');
+    const somme = lignes.reduce((s, l) => s + (+l.sous_total || 0), 0);
+    if (Math.abs(somme - (+ticket.montant_total || 0)) > 1)
+      throw new Error('Les lignes du ticket sont incomplètes (chargement en cours ?). Rechargez la page puis réessayez.');
+
+    this.annulationsEnCours.add(id);
+    try {
+      // Vérification auprès du registre central (annulation faite depuis un autre appareil)
+      let deja: number;
+      try { deja = await this.sheets.findRowByValue(SHEET.annulations, 3, id); }
+      catch { throw new Error('Connexion requise pour annuler un ticket (vérification impossible).'); }
+      if (deja !== -1) throw new Error('Ce ticket a déjà été annulé depuis un autre appareil. Rechargez la page.');
+
+      // Quantités à retourner, cumulées par article, en unités de stock
+      const retour = new Map<string, number>();
+      for (const l of lignes) {
+        const q = +(l.quantite_stock as any) || +l.quantite || 0;
+        retour.set(l.code_article, Math.round(((retour.get(l.code_article) ?? 0) + q) * 1000) / 1000);
+      }
+
+      const annulation: Annulation = {
+        id: `AN-${Date.now()}`, date: new Date().toISOString(), id_ticket: id,
+        id_utilisateur: idUser, motif: motif.trim().slice(0, 120), montant: +ticket.montant_total || 0,
+      };
+      this.cache.addAnnulation(annulation);
+      this.queue.enqueue({ sheetName: SHEET.annulations, rowData: this.toRow(annulation, H.annulations) }, 'addRow');
+
+      const libelle = `Annulation ticket ${id}${annulation.motif ? ' — ' + annulation.motif : ''}`.slice(0, 200);
+      const echecs: string[] = [];
+      let retours = 0;
+      for (const [code, q] of retour) {
+        if (!(q > 0)) continue;
+        try {
+          await this.ajusterStock(code, q, libelle, idUser, id);
+          retours++;
+        } catch {
+          echecs.push(`${this.cache.getArticles().find(a => a.code_article === code)?.nom ?? code} (${q})`);
+        }
+      }
+      return { annulation, retours, echecs };
+    } finally {
+      this.annulationsEnCours.delete(id);
+    }
   }
 
   // ── Lectures à la demande (une seule fois par session) ─────────
@@ -451,6 +518,7 @@ export class DataService {
       this.sheets.createSheet({ sheetName: SHEET.fournisseurs, headers: [...H.fournisseurs] }),
       this.sheets.createSheet({ sheetName: SHEET.appros, headers: [...H.appros] }),
       this.sheets.createSheet({ sheetName: SHEET.inventaires, headers: [...H.inventaires] }),
+      this.sheets.createSheet({ sheetName: SHEET.annulations, headers: [...H.annulations] }),
       this.creerFeuillesMois(),
     ]);
   }

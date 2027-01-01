@@ -26,6 +26,10 @@ import { environment } from 'src/environments/environment';
 
         @if (data(); as d) {
           <div class="card border" id="recu-print">
+            <!-- template : tout en haut du <div class="card-body">, avant l'en-tête -->
+@if (annulation()) {
+  <div class="text-center fw-bold text-danger border border-danger rounded py-1 mb-3" style="letter-spacing:.15em">TICKET ANNULÉ</div>
+}
             <div class="card-body">
               <div class="text-center pb-3 border-bottom mb-3" style="border-bottom-style:dashed !important">
                 <h5 class="fw-bold mb-0">{{ app_name }}</h5>
@@ -101,12 +105,15 @@ import { environment } from 'src/environments/environment';
   `],
 })
 export class RecuComponent implements OnInit {
-  private cache  = inject(CacheService);
-  private data$  = inject(DataService);
-  private route  = inject(ActivatedRoute);
+  private cache = inject(CacheService);
+  private data$ = inject(DataService);
+  private route = inject(ActivatedRoute);
   private router = inject(Router);
   app_name = environment.app_name;
   app_tel = environment.app_tel;
+
+  // classe : ajouter
+  annulation = computed(() => this.cache.getAnnulation(this.idTicket));
 
   private idTicket = this.route.snapshot.paramMap.get('id') ?? '';
   chargement = signal(true);

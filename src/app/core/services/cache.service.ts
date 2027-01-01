@@ -4,7 +4,8 @@ import {
   Article, AppUser, Ticket, LigneVente, MouvementStock, AlerteStock, Conditionnement, Fournisseur,
   Approvisionnement,
   AuditEntry,
-  Inventaire
+  Inventaire,
+  Annulation
 } from '../models/supermarche.models';
 
 @Injectable({ providedIn: 'root' })
@@ -20,6 +21,8 @@ export class CacheService {
   private _appros = signal<Approvisionnement[]>([]);
   private _inventaires = signal<Inventaire[]>([]);
   private _audit = signal<AuditEntry[]>([]);      // actions de la session
+  private _annulations = signal<Annulation[]>([]);
+  private _annulationsIdx = computed(() => new Map(this._annulations().map(a => [a.id_ticket, a] as const)));
 
 
   readonly alertes = computed<AlerteStock[]>(() =>
@@ -48,26 +51,26 @@ export class CacheService {
   });
 
   mergeAppros(d: Approvisionnement[]) {
-  this._appros.update(l => {
-    const m = new Map(d.map(p => [p.id, p] as const));
-    for (const p of l) m.set(p.id, p);
-    return [...m.values()];
-  });
-}
+    this._appros.update(l => {
+      const m = new Map(d.map(p => [p.id, p] as const));
+      for (const p of l) m.set(p.id, p);
+      return [...m.values()];
+    });
+  }
 
-getInventaires() { return this._inventaires(); }
-addInventaire(i: Inventaire) { this._inventaires.update(l => upsert(l, i, 'id')); }
-// fusion : les inventaires créés localement priment sur ceux lus dans Sheets
-mergeInventaires(d: Inventaire[]) {
-  this._inventaires.update(l => {
-    const m = new Map(d.map(i => [i.id, i] as const));
-    for (const i of l) m.set(i.id, i);
-    return [...m.values()];
-  });
-}
-removeFournisseur(id: string) { this._fourn.update(l => l.filter(x => x.id !== id)); }
-getAudit() { return this._audit(); }
-addAudit(e: AuditEntry) { this._audit.update(l => [e, ...l]); }
+  getInventaires() { return this._inventaires(); }
+  addInventaire(i: Inventaire) { this._inventaires.update(l => upsert(l, i, 'id')); }
+  // fusion : les inventaires créés localement priment sur ceux lus dans Sheets
+  mergeInventaires(d: Inventaire[]) {
+    this._inventaires.update(l => {
+      const m = new Map(d.map(i => [i.id, i] as const));
+      for (const i of l) m.set(i.id, i);
+      return [...m.values()];
+    });
+  }
+  removeFournisseur(id: string) { this._fourn.update(l => l.filter(x => x.id !== id)); }
+  getAudit() { return this._audit(); }
+  addAudit(e: AuditEntry) { this._audit.update(l => [e, ...l]); }
   // ── Getters ──
   getArticles() { return this._articles(); }
   getUsers() { return this._users(); }
@@ -106,11 +109,27 @@ addAudit(e: AuditEntry) { this._audit.update(l => [e, ...l]); }
       ? { ...a, stock_actuel: Math.max(0, a.stock_actuel - qte) } : a));
   }
 
+  getAnnulations() { return this._annulations(); }
+  getAnnulation(idTicket: string) { return this._annulationsIdx().get(idTicket); }
+  estAnnule(idTicket: string): boolean { return this._annulationsIdx().has(idTicket); }
+  addAnnulation(a: Annulation) { this._annulations.update(l => upsert(l, a, 'id')); }
+  // fusion : les annulations faites localement priment sur celles lues dans Sheets
+  mergeAnnulations(d: Annulation[]) {
+    this._annulations.update(l => {
+      const m = new Map(d.map(a => [a.id, a] as const));
+      for (const a of l) m.set(a.id, a);
+      return [...m.values()];
+    });
+  }
+
+
   invalidateAll() {
     this._articles.set([]); this._users.set([]);
     this._tickets.set([]); this._lignes.set([]);
-    this._mouvements.set([]); this._conds.set([]); this._fourn.set([]);this._appros.set([]);
+    this._mouvements.set([]); this._conds.set([]); this._fourn.set([]); this._appros.set([]);
     this._inventaires.set([]); this._audit.set([]);
+    // dans invalidateAll() : ajouter
+    this._annulations.set([]);
   }
 }
 

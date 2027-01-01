@@ -8,6 +8,7 @@ import { AuthService } from '../../../core/services/auth.service';
 import { Ticket, LigneVente, MouvementStock, TypeMouvement } from '../../../core/models/supermarche.models';
 import { UNITES } from '../../../core/models/referentiels.constants';
 import { TicketDetailModalComponent } from '../../../shared/components/ticket-detail-modal/ticket-detail-modal.component';
+import { AnnulationTicketModalComponent } from '../../../shared/components/annulation-ticket-modal/annulation-ticket-modal.component';
 import { ModalService } from '@shared/components/modal.service';
 import { FilterBarComponent, FilterBarState, FilterBarConfig } from '@shared/FilterBarComponent';
 import { PaginationComponent } from '@shared/PaginationComponent';
@@ -82,8 +83,8 @@ function csvCell(v: string | number | undefined): string {
           <div class="col-6 col-md-3">
             <div class="card bg-light text-center py-2">
               <div class="text-muted small">Tickets</div>
-              <div class="fw-bold fs-5">{{ tickets().length }}</div>
-              <small class="text-muted">dont {{ nbGrossiste() }} grossistes</small>
+              <div class="fw-bold fs-5">{{ nbValides() }}</div>
+              <small class="text-muted">dont {{ nbGrossiste() }} grossistes@if (nbAnnules()) { · {{ nbAnnules() }} annulé(s) }</small>
             </div>
           </div>
           @if (auth.isAdmin()) {
@@ -103,7 +104,7 @@ function csvCell(v: string | number | undefined): string {
           }
         </div>
         @if (auth.isAdmin()) {
-          <div class="form-text mb-3">Le coût est estimé au dernier prix d'achat connu de chaque article.</div>
+          <div class="form-text mb-3">Le coût est estimé au dernier prix d'achat connu de chaque article. Les tickets annulés sont exclus de tous les chiffres.</div>
         }
 
         <div class="card mb-3 p-3">
@@ -138,6 +139,8 @@ function csvCell(v: string | number | undefined): string {
 
         <!-- ── Tickets ── -->
         @if (onglet === 'tickets') {
+          @if (message()) { <div class="alert alert-success py-2 small">{{ message() }}</div> }
+          @if (alerte()) { <div class="alert alert-warning py-2 small">{{ alerte() }}</div> }
           <app-filter-bar [config]="filterConfigTickets" [totalAll]="tickets().length"
             [totalFiltered]="ticketsFiltres().length" [pageSize]="pag().pageSize" [pageSizeOptions]="[5, 10, 20, 50]"
             (filterChange)="onFilter($event)" (pageSizeChange)="onPageSize($event)" />
@@ -148,14 +151,17 @@ function csvCell(v: string | number | undefined): string {
               </thead>
               <tbody>
                 @for (t of ticketsPagines(); track t.id_ticket) {
-                  <tr style="cursor:pointer" (click)="voirTicket(t)">
-                    <td><code class="small">{{ t.id_ticket }}</code></td>
+                  <tr style="cursor:pointer" [class.table-secondary]="estAnnule(t)" (click)="voirTicket(t)">
+                    <td>
+                      <code class="small" [class.text-decoration-line-through]="estAnnule(t)">{{ t.id_ticket }}</code>
+                      @if (estAnnule(t)) { <span class="badge bg-danger ms-1" [title]="annulation(t)?.motif ?? ''">Annulé</span> }
+                    </td>
                     <td class="small">{{ t.date_heure | date:'dd/MM HH:mm' }}</td>
                     <td>
                       <span class="badge {{ t.type_vente === 'GROSSISTE' ? 'bg-info text-dark' : 'bg-secondary' }}">{{ t.type_vente }}</span>
                     </td>
                     <td class="small text-muted">{{ nbLignes(t.id_ticket) }}</td>
-                    <td class="fw-semibold small">{{ t.montant_total | number }} F</td>
+                    <td class="fw-semibold small" [class.text-decoration-line-through]="estAnnule(t)">{{ t.montant_total | number }} F</td>
                     <td class="small text-muted">{{ t.nom_caissier }}</td>
                     <td class="text-nowrap">
                       <button class="btn btn-outline-secondary px-3" style="min-height:40px" title="Détail" (click)="voirTicket(t); $event.stopPropagation()">
@@ -165,6 +171,12 @@ function csvCell(v: string | number | undefined): string {
                          [routerLink]="['/recu', t.id_ticket]" (click)="$event.stopPropagation()">
                         <i class="fa-solid fa-print"></i>
                       </a>
+                      @if (auth.isGerant() && !estAnnule(t)) {
+                        <button class="btn btn-outline-danger px-3 ms-1" style="min-height:40px"
+                                title="Annuler le ticket (retour en stock)" (click)="annuler(t); $event.stopPropagation()">
+                          <i class="fa-solid fa-ban"></i>
+                        </button>
+                      }
                     </td>
                   </tr>
                 } @empty {
@@ -173,7 +185,7 @@ function csvCell(v: string | number | undefined): string {
               </tbody>
               @if (ticketsFiltres().length) {
                 <tfoot class="table-light fw-semibold">
-                  <tr><td colspan="4">Total période</td><td>{{ ca() | number }} F</td><td colspan="2"></td></tr>
+                  <tr><td colspan="4">Total période (hors tickets annulés)</td><td>{{ ca() | number }} F</td><td colspan="2"></td></tr>
                 </tfoot>
               }
             </table>
@@ -226,7 +238,7 @@ function csvCell(v: string | number | undefined): string {
               }
             </table>
           </div>
-          <div class="form-text">Quantités exprimées en unités de stock (un carton de 24 compte pour 24).</div>
+          <div class="form-text">Quantités exprimées en unités de stock (un carton de 24 compte pour 24). Tickets annulés exclus.</div>
           <app-pagination [page]="pagArt().page" [total]="statsArticlesFiltres().length" [pageSize]="pagArt().pageSize" (pageChange)="onPageArt($event)" />
         }
 
@@ -277,6 +289,8 @@ export class HistoriqueComponent {
   onglet: 'tickets' | 'articles' | 'mouvements' = 'tickets';
   loading = signal(false);
   erreur = signal('');
+  message = signal('');
+  alerte = signal('');
 
   pag = signal({ page: 0, pageSize: 10 });
   pagArt = signal({ page: 0, pageSize: 10 });
@@ -308,6 +322,8 @@ export class HistoriqueComponent {
   async chargerMois(m: MoisOption): Promise<void> {
     this.periode.set(m);
     this.erreur.set('');
+    this.message.set('');
+    this.alerte.set('');
     this.pag.update(p => ({ ...p, page: 0 }));
     this.pagArt.update(p => ({ ...p, page: 0 }));
     this.pagMouv.update(p => ({ ...p, page: 0 }));
@@ -362,6 +378,7 @@ export class HistoriqueComponent {
     selectOptions: [
       { value: 'DETAIL', label: 'Détail', icon: 'fa-user' },
       { value: 'GROSSISTE', label: 'Grossiste', icon: 'fa-truck' },
+      { value: 'ANNULE', label: 'Annulés', icon: 'fa-ban' },
     ],
     selectPlaceholder: 'Tous',
   };
@@ -395,13 +412,38 @@ export class HistoriqueComponent {
   onPageSizeMouvement(size: number) { this.pagMouv.set({ page: 0, pageSize: size }); }
   onPageMouvement(page: number) { this.pagMouv.update(p => ({ ...p, page })); }
 
+  // ── Annulations ────────────────────────────────────────────────
+  estAnnule(t: Ticket): boolean { return this.cache.estAnnule(t.id_ticket); }
+  annulation(t: Ticket) { return this.cache.getAnnulation(t.id_ticket); }
+
+  // Les tickets annulés restent listés et consultables, mais sortent de tous les chiffres
+  private ticketsValides = computed(() => this.tickets().filter(t => !this.cache.estAnnule(t.id_ticket)));
+  private lignesValides = computed(() => {
+    const ids = new Set(this.ticketsValides().map(t => t.id_ticket));
+    return this.lignes().filter(l => ids.has(l.id_ticket));
+  });
+  nbValides = computed(() => this.ticketsValides().length);
+  nbAnnules = computed(() => this.tickets().length - this.ticketsValides().length);
+
+  async annuler(t: Ticket): Promise<void> {
+    this.message.set('');
+    this.alerte.set('');
+    const lignes = this.lignes().filter(l => l.id_ticket === t.id_ticket);
+    const r = await this.dialog.open(AnnulationTicketModalComponent, { ticket: t, lignes });
+    if (!r?.annulation) return;
+    this.message.set(`Ticket ${t.id_ticket} annulé : ${r.retours} article(s) remis en stock.`);
+    setTimeout(() => this.message.set(''), 6000);
+    if (r.echecs?.length)
+      this.alerte.set(`Retour en stock impossible pour : ${r.echecs.join(', ')}. Corrigez ces articles par un inventaire.`);
+  }
+
   // ── Tickets ────────────────────────────────────────────────────
   ticketsFiltres = computed(() => {
     const { search, select } = this.filterTickets();
     const q = search.toLowerCase();
     return this.tickets().filter(t =>
       (!q || t.id_ticket.toLowerCase().includes(q) || t.nom_caissier.toLowerCase().includes(q))
-      && (!select || t.type_vente === select));
+      && (!select || (select === 'ANNULE' ? this.cache.estAnnule(t.id_ticket) : t.type_vente === select)));
   });
   ticketsPagines = computed(() => {
     const { page, pageSize } = this.pag();
@@ -421,7 +463,7 @@ export class HistoriqueComponent {
   statsArticles = computed(() => {
     const arts = this.articlesIdx();
     const totals = new Map<string, { nom: string; qte: number; ca: number; cout: number; gros: number }>();
-    for (const l of this.lignes()) {
+    for (const l of this.lignesValides()) {                       // lignes des tickets non annulés
       const u = unitesLigne(l);
       const cur = totals.get(l.code_article) ?? { nom: l.nom_article, qte: 0, ca: 0, cout: 0, gros: 0 };
       cur.qte += u;
@@ -471,18 +513,18 @@ export class HistoriqueComponent {
 
   nomArticle(code: string): string { return this.articlesIdx().get(code)?.nom ?? code; }
 
-  // ── Métriques ──────────────────────────────────────────────────
-  nbGrossiste = computed(() => this.tickets().filter(t => t.type_vente === 'GROSSISTE').length);
-  ca = computed(() => this.tickets().reduce((s, t) => s + +t.montant_total, 0));
+  // ── Métriques (tickets annulés exclus) ─────────────────────────
+  nbGrossiste = computed(() => this.ticketsValides().filter(t => t.type_vente === 'GROSSISTE').length);
+  ca = computed(() => this.ticketsValides().reduce((s, t) => s + +t.montant_total, 0));
   coutAchat = computed(() => {
     const arts = this.articlesIdx();
-    return Math.round(this.lignes().reduce((s, l) => s + unitesLigne(l) * (+(arts.get(l.code_article)?.prix_achat ?? 0)), 0));
+    return Math.round(this.lignesValides().reduce((s, l) => s + unitesLigne(l) * (+(arts.get(l.code_article)?.prix_achat ?? 0)), 0));
   });
   benefice = computed(() => this.ca() - this.coutAchat());
   margePct = computed(() => this.ca() ? Math.round(this.benefice() / this.ca() * 1000) / 10 : 0);
   pctDetail = computed(() => {
     const tot = this.ca() || 1;
-    const det = this.tickets().filter(t => t.type_vente === 'DETAIL').reduce((s, t) => s + +t.montant_total, 0);
+    const det = this.ticketsValides().filter(t => t.type_vente === 'DETAIL').reduce((s, t) => s + +t.montant_total, 0);
     return Math.round(det / tot * 100);
   });
   pctGros = computed(() => 100 - this.pctDetail());
@@ -500,9 +542,12 @@ export class HistoriqueComponent {
     const rows: (string | number)[][] = [];
 
     if (this.onglet === 'tickets') {
-      rows.push(['Ticket', 'Date', 'Type', 'Montant', 'Reçu', 'Monnaie', 'Caissier']);
-      for (const t of this.ticketsFiltres())
-        rows.push([t.id_ticket, fmt(t.date_heure), t.type_vente, +t.montant_total, +t.montant_recu, +t.monnaie_rendue, t.nom_caissier]);
+      rows.push(['Ticket', 'Date', 'Type', 'Montant', 'Reçu', 'Monnaie', 'Caissier', 'Statut', "Motif d'annulation"]);
+      for (const t of this.ticketsFiltres()) {
+        const a = this.cache.getAnnulation(t.id_ticket);
+        rows.push([t.id_ticket, fmt(t.date_heure), t.type_vente, +t.montant_total, +t.montant_recu, +t.monnaie_rendue,
+          t.nom_caissier, a ? 'Annulé' : 'Valide', a?.motif ?? '']);
+      }
     } else if (this.onglet === 'articles') {
       rows.push(['Code', 'Article', 'Quantité (unités)', 'CA', ...(admin ? ['Coût', 'Bénéfice'] : [])]);
       for (const r of this.statsArticlesFiltres())
