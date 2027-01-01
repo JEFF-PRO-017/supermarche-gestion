@@ -1,6 +1,9 @@
 
 /* Navbar supérieure */
-
+.app-refresh-container {
+  min-height: 100%;
+  touch-action: pan-x pan-y;
+}
 .app-navbar {
   min-height: 56px;
   z-index: 1030;
